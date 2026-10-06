@@ -29,18 +29,12 @@ const databasePath = path.join(dataFolder, "infractions.json");
 
 fs.mkdirSync(dataFolder, { recursive: true });
 
-let infractions = [];
+let infractions = fs.existsSync(databasePath)
+  ? JSON.parse(fs.readFileSync(databasePath, "utf8"))
+  : [];
 
-if (fs.existsSync(databasePath)) {
-  infractions = JSON.parse(
-    fs.readFileSync(databasePath, "utf8")
-  );
-
-  if (!Array.isArray(infractions)) {
-    throw new Error(
-      "The infraction database is invalid. Restore a backup."
-    );
-  }
+if (!Array.isArray(infractions)) {
+  throw new Error("Invalid infraction database. Restore a backup.");
 }
 
 function saveInfractions() {
@@ -74,15 +68,91 @@ async function replyPanel(
 ) {
   const embed = createPanel(title, description, color);
 
-  if (fields.length > 0) {
-    embed.addFields(fields);
-  }
+  if (fields.length) embed.addFields(fields);
 
   return interaction.editReply({
-    content: null,
     embeds: [embed],
     allowedMentions,
   });
+}
+
+function infractionEmbed(record) {
+  const revoked = Boolean(record.revoked);
+
+  const embed = createPanel(
+    revoked ? "Staff Infraction — Revoked" : "Staff Infraction",
+    record.reason,
+    revoked ? 0x95a5a6 : 0xe74c3c
+  )
+    .addFields(
+      {
+        name: "Staff Member",
+        value: `<@${record.memberId}> (${record.memberId})`,
+      },
+      {
+        name: "Issued By",
+        value: `<@${record.issuerId}>`,
+      },
+      {
+        name: "Type",
+        value: record.type,
+        inline: true,
+      },
+      {
+        name: "Status",
+        value: revoked ? "Revoked" : "Active",
+        inline: true,
+      },
+      {
+        name: "Record ID",
+        value: record.id,
+      }
+    )
+    .setTimestamp(new Date(record.date));
+
+  if (revoked) {
+    embed.addFields(
+      {
+        name: "Revoked By",
+        value: `<@${record.revokedBy}>`,
+      },
+      {
+        name: "Revocation Reason",
+        value: record.revocationReason,
+      },
+      {
+        name: "Revoked At",
+        value: `<t:${Math.floor(
+          new Date(record.revokedAt).getTime() / 1000
+        )}:F>`,
+      }
+    );
+  }
+
+  return embed;
+}
+
+function checkStaffTarget(actor, target, guild) {
+  if (
+    actor.id === target.id ||
+    target.user.bot ||
+    target.id === guild.ownerId
+  ) {
+    throw new Error(
+      "You cannot perform this action on yourself, a bot, or the server owner."
+    );
+  }
+
+  if (
+    actor.id !== guild.ownerId &&
+    target.roles.highest.comparePositionTo(
+      actor.roles.highest
+    ) >= 0
+  ) {
+    throw new Error(
+      "The staff member must be below your highest role."
+    );
+  }
 }
 
 async function sendRoleLog(
@@ -101,16 +171,14 @@ async function sendRoleLog(
     !channel?.isTextBased() ||
     typeof channel.send !== "function"
   ) {
-    throw new Error(
-      "The role log channel must support messages."
-    );
+    throw new Error("Invalid role log channel.");
   }
 
   const embed = createPanel(title, reason, 0x2ecc71)
     .addFields(
       {
         name: "Staff Member",
-        value: `<@${target.id}> (${target.id})`,
+        value: `<@${target.id}>`,
       },
       {
         name: "Assigned Role",
@@ -118,13 +186,13 @@ async function sendRoleLog(
       },
       {
         name: "Issued By",
-        value: `<@${actor.id}> (${actor.id})`,
+        value: `<@${actor.id}>`,
       }
     );
 
-  if (previousRanks.length > 0) {
+  if (previousRanks.length) {
     embed.addFields({
-      name: "Previous Rank",
+      name: "Removed Staff Ranks",
       value: previousRanks
         .map((rank) => `<@&${rank.id}>`)
         .join(", "),
@@ -140,10 +208,8 @@ async function sendRoleLog(
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   console.log("FSS Bot is online.");
-  console.log(
-    "Staff commands and permission checks are active."
-  );
   console.log("Public embed responses are enabled.");
+  console.log("Infraction revocation is enabled.");
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -160,18 +226,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
       ],
       allowedMentions,
     });
-
     return;
   }
 
-  // Public response: no ephemeral flag.
   try {
     await interaction.deferReply();
   } catch (error) {
     console.error(
-      `Could not acknowledge command: ${
-        error.code || error.name
-      }`
+      `Acknowledgement failed: ${error.code || error.name}`
     );
     return;
   }
@@ -181,34 +243,61 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   try {
     const guild = interaction.guild;
-    const user = interaction.options.getUser(
-      "member",
-      true
-    );
 
     const actor = await guild.members.fetch({
       user: interaction.user.id,
       force: true,
     });
 
-    const isInfractionCommand =
-      interaction.commandName === "infraction" ||
-      interaction.commandName === "infractions";
+    const infractionCommands = [
+      "infraction",
+      "infractions",
+      "revokeinfraction",
+    ];
 
-    const authorizedRoles = isInfractionCommand
+    const permittedRoles = infractionCommands.includes(
+      interaction.commandName
+    )
       ? config.infractionRoleIds
       : config.authorizedRoleIds;
 
-    if (!hasAny(actor, authorizedRoles)) {
+    if (!hasAny(actor, permittedRoles)) {
       throw new Error(
         "You do not have an authorized role for this command."
       );
     }
 
-    // View saved infraction history.
+    // Revocation uses a record ID rather than a member option.
+    let record;
+    let memberId;
+
+    if (interaction.commandName === "revokeinfraction") {
+      const recordId = interaction.options
+        .getString("record_id", true)
+        .trim();
+
+      record = infractions.find(
+        (entry) => entry.id === recordId
+      );
+
+      if (!record) {
+        throw new Error(
+          "Record not found. Copy the complete Record ID from /infractions."
+        );
+      }
+
+      memberId = record.memberId;
+    } else {
+      memberId = interaction.options.getUser(
+        "member",
+        true
+      ).id;
+    }
+
+    // Display active and revoked records.
     if (interaction.commandName === "infractions") {
       const memberRecords = infractions
-        .filter((record) => record.memberId === user.id)
+        .filter((entry) => entry.memberId === memberId)
         .reverse();
 
       const page =
@@ -224,24 +313,33 @@ client.on(Events.InteractionCreate, async (interaction) => {
         page * 5
       );
 
-      if (pageRecords.length === 0) {
+      if (!pageRecords.length) {
         await replyPanel(
           interaction,
           "Staff Infraction History",
-          memberRecords.length === 0
-            ? `<@${user.id}> has no recorded infractions.`
-            : `No records were found on page ${page}. There are ${totalPages} pages.`
+          memberRecords.length
+            ? `No records on page ${page}. There are ${totalPages} pages.`
+            : `<@${memberId}> has no recorded infractions.`
         );
         return;
       }
 
+      const activeCount = memberRecords.filter(
+        (entry) => !entry.revoked
+      ).length;
+
       const summary = createPanel(
         "Staff Infraction History",
-        `Records for <@${user.id}>.`
+        `Records for <@${memberId}>.`
       ).addFields(
         {
-          name: "Total Infractions",
-          value: String(memberRecords.length),
+          name: "Active",
+          value: String(activeCount),
+          inline: true,
+        },
+        {
+          name: "Revoked",
+          value: String(memberRecords.length - activeCount),
           inline: true,
         },
         {
@@ -251,43 +349,30 @@ client.on(Events.InteractionCreate, async (interaction) => {
         }
       );
 
-      const recordEmbeds = pageRecords.map((record) => {
-        const forumLink = record.threadId
-          ? `[View forum post](https://discord.com/channels/${config.guildId}/${record.threadId})`
-          : "No forum post link was saved.";
+      const embeds = pageRecords.map((entry) => {
+        const embed = infractionEmbed(entry);
 
-        return createPanel(
-          record.type,
-          record.reason,
-          0xe74c3c
-        )
-          .addFields(
-            {
-              name: "Issued By",
-              value: `<@${record.issuerId}>`,
-            },
-            {
-              name: "Record ID",
-              value: record.id,
-            },
-            {
-              name: "Forum Post",
-              value: forumLink,
-            }
-          )
-          .setTimestamp(new Date(record.date));
+        if (entry.threadId) {
+          embed.addFields({
+            name: "Forum Post",
+            value:
+              `[View post](https://discord.com/channels/` +
+              `${guild.id}/${entry.threadId})`,
+          });
+        }
+
+        return embed;
       });
 
       await interaction.editReply({
-        embeds: [summary, ...recordEmbeds],
+        embeds: [summary, ...embeds],
         allowedMentions,
       });
 
       return;
     }
 
-    // Prevent overlapping changes to the same member.
-    actionKey = `${guild.id}:${user.id}`;
+    actionKey = `${guild.id}:${memberId}`;
 
     if (activeActions.has(actionKey)) {
       throw new Error(
@@ -298,38 +383,152 @@ client.on(Events.InteractionCreate, async (interaction) => {
     activeActions.add(actionKey);
     actionLocked = true;
 
-    const target = await guild.members.fetch({
-      user: user.id,
-      force: true,
-    });
-
     const reason = interaction.options.getString(
       "reason",
       true
     );
 
-    // Record an infraction and create its forum post.
-    if (interaction.commandName === "infraction") {
-      if (
-        actor.id === target.id ||
-        target.user.bot ||
-        target.id === guild.ownerId
-      ) {
+    // Revoke a saved infraction.
+    if (interaction.commandName === "revokeinfraction") {
+      if (record.revoked) {
+        throw new Error("This infraction is already revoked.");
+      }
+
+      if (record.memberId === actor.id) {
         throw new Error(
-          "You cannot issue an infraction to yourself, a bot, or the server owner."
+          "You cannot revoke your own infraction."
         );
       }
 
-      if (
-        actor.id !== guild.ownerId &&
-        target.roles.highest.comparePositionTo(
-          actor.roles.highest
-        ) >= 0
-      ) {
+      // A departed member's record can still be revoked.
+      let target;
+
+      try {
+        target = await guild.members.fetch({
+          user: memberId,
+          force: true,
+        });
+      } catch (error) {
+        if (error.code !== 10007) throw error;
+      }
+
+      if (target) {
+        checkStaffTarget(actor, target, guild);
+      } else if (memberId === guild.ownerId) {
         throw new Error(
-          "The staff member must be below your highest role."
+          "You cannot revoke a record for the server owner."
         );
       }
+
+      const originalRecord = { ...record };
+
+      record.revoked = true;
+      record.revokedBy = actor.id;
+      record.revocationReason = reason;
+      record.revokedAt = new Date().toISOString();
+
+      try {
+        saveInfractions();
+      } catch (error) {
+        for (const key of Object.keys(record)) {
+          delete record[key];
+        }
+
+        Object.assign(record, originalRecord);
+        throw error;
+      }
+
+      let forumNotice = "";
+
+      if (record.threadId) {
+        try {
+          // Fetch the original post even if the configured
+          // forum channel has since changed.
+          const thread = await guild.channels.fetch(
+            record.threadId
+          );
+
+          if (!thread?.isThread()) {
+            throw new Error("Original forum post not found.");
+          }
+
+          if (thread.archived) {
+            await thread.setArchived(
+              false,
+              `Infraction revoked by ${actor.id}`
+            );
+          }
+
+          const starter = await thread.fetchStarterMessage();
+
+          if (!starter || starter.author.id !== client.user.id) {
+            throw new Error(
+              "The original bot message could not be edited."
+            );
+          }
+
+          await starter.edit({
+            embeds: [infractionEmbed(record)],
+            allowedMentions,
+          });
+
+          // Renaming is optional; the embed is the status record.
+          if (!thread.name.startsWith("[REVOKED]")) {
+            await thread.setName(
+              `[REVOKED] ${thread.name}`.slice(0, 100)
+            ).catch(() => {});
+          }
+        } catch (error) {
+          console.error(
+            `Forum revocation update failed: ${
+              error.code || error.name
+            }`
+          );
+
+          forumNotice =
+            "\n\nThe saved record was revoked, but the original forum post could not be updated. Check the post and bot permissions manually.";
+        }
+      } else {
+        forumNotice =
+          "\n\nThis record has no saved forum post link.";
+      }
+
+      await replyPanel(
+        interaction,
+        "Infraction Revoked",
+        reason + forumNotice,
+        forumNotice ? 0xf39c12 : 0x2ecc71,
+        [
+          {
+            name: "Staff Member",
+            value: `<@${memberId}>`,
+          },
+          {
+            name: "Original Type",
+            value: record.type,
+          },
+          {
+            name: "Revoked By",
+            value: `<@${actor.id}>`,
+          },
+          {
+            name: "Record ID",
+            value: record.id,
+          },
+        ]
+      );
+
+      return;
+    }
+
+    const target = await guild.members.fetch({
+      user: memberId,
+      force: true,
+    });
+
+    // Issue an infraction.
+    if (interaction.commandName === "infraction") {
+      checkStaffTarget(actor, target, guild);
 
       const staffRoleIds = [
         ...config.rankRoleIds,
@@ -349,7 +548,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       if (forum?.type !== ChannelType.GuildForum) {
         throw new Error(
-          "The infraction channel must be a Forum channel. Check infractionForumId in config.json."
+          "infractionForumId must point to a Forum channel."
         );
       }
 
@@ -364,7 +563,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         )
       ) {
         throw new Error(
-          "An infraction forum tag ID is invalid. Check config.json."
+          "An infraction forum tag ID is invalid."
         );
       }
 
@@ -372,27 +571,25 @@ client.on(Events.InteractionCreate, async (interaction) => {
         forum.flags.has(
           ChannelFlagsBitField.Flags.RequireTag
         ) &&
-        tagIds.length === 0
+        !tagIds.length
       ) {
         throw new Error(
-          "This forum requires a tag. Add an existing tag ID to infractionTagIds in config.json."
+          "This forum requires a tag. Add its ID to infractionTagIds in config.json."
         );
       }
 
-      const record = {
+      const newRecord = {
         id: randomUUID(),
-        memberId: target.id,
+        memberId,
         issuerId: actor.id,
-        type: interaction.options.getString(
-          "type",
-          true
-        ),
+        type: interaction.options.getString("type", true),
         reason,
         date: new Date().toISOString(),
         threadId: null,
+        revoked: false,
       };
 
-      infractions.push(record);
+      infractions.push(newRecord);
 
       try {
         saveInfractions();
@@ -401,118 +598,81 @@ client.on(Events.InteractionCreate, async (interaction) => {
         throw error;
       }
 
-      const infractionEmbed = createPanel(
-        "Staff Infraction",
-        record.reason,
-        0xe74c3c
-      )
-        .addFields(
-          {
-            name: "Staff Member",
-            value: `<@${target.id}> (${target.id})`,
-          },
-          {
-            name: "Issued By",
-            value: `<@${actor.id}> (${actor.id})`,
-          },
-          {
-            name: "Type",
-            value: record.type,
-          },
-          {
-            name: "Record ID",
-            value: record.id,
-          }
-        )
-        .setTimestamp(new Date(record.date));
-
       let post;
 
       try {
         post = await forum.threads.create({
           name: (
-            `${record.type} | ${user.username} | ` +
-            record.id.slice(0, 8)
+            `${newRecord.type} | ${target.user.username} | ` +
+            newRecord.id.slice(0, 8)
           ).slice(0, 100),
           appliedTags: tagIds,
           message: {
-            embeds: [infractionEmbed],
+            embeds: [infractionEmbed(newRecord)],
             allowedMentions,
           },
         });
       } catch (error) {
         console.error(
-          `Forum post failed: ${
-            error.code || error.name
-          }`
+          `Forum post failed: ${error.code || error.name}`
         );
 
         await replyPanel(
           interaction,
           "Infraction Saved — Forum Post Failed",
-          "The infraction was saved, but its forum post could not be created. Check the bot's forum permissions before retrying.",
+          "The record was saved, but the forum post failed. Check permissions before issuing another record.",
           0xf39c12,
           [
             {
-              name: "Staff Member",
-              value: `<@${target.id}>`,
-            },
-            {
               name: "Record ID",
-              value: record.id,
+              value: newRecord.id,
             },
           ]
         );
-
         return;
       }
 
-      record.threadId = post.id;
+      newRecord.threadId = post.id;
 
       try {
         saveInfractions();
       } catch (error) {
         console.error(
-          `Forum link save failed: ${
-            error.code || error.name
-          }`
+          `Forum link save failed: ${error.code || error.name}`
         );
 
         await replyPanel(
           interaction,
           "Infraction Posted — Link Save Failed",
-          `The infraction was saved and [its forum post was created](${post.url}), but the post link could not be saved to the database. Check disk access.`,
+          `[The forum post was created](${post.url}), but its link could not be saved. Check disk access.`,
           0xf39c12,
           [
             {
               name: "Record ID",
-              value: record.id,
+              value: newRecord.id,
             },
           ]
         );
-
         return;
       }
 
       await replyPanel(
         interaction,
         "Infraction Logged",
-        record.reason,
+        reason,
         0xe74c3c,
         [
           {
             name: "Staff Member",
-            value: `<@${target.id}>`,
+            value: `<@${memberId}>`,
           },
           {
             name: "Type",
-            value: record.type,
-            inline: true,
+            value: newRecord.type,
           },
           {
             name: "Issued By",
             value: `<@${actor.id}>`,
-            inline: true,
           },
           {
             name: "Forum Post",
@@ -520,15 +680,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
           },
           {
             name: "Record ID",
-            value: record.id,
+            value: newRecord.id,
           },
         ]
       );
-
       return;
     }
 
-    // Fetch current roles before checking authority.
+    // Promotion and role assignment.
     await guild.roles.fetch();
 
     const bot = await guild.members.fetchMe();
@@ -539,7 +698,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       )
     ) {
       throw new Error(
-        "The bot needs the Manage Roles permission."
+        "The bot needs Manage Roles permission."
       );
     }
 
@@ -551,54 +710,46 @@ client.on(Events.InteractionCreate, async (interaction) => {
     let previousRanks = [];
 
     if (interaction.commandName === "promote") {
-      // Manager is a group role and is not added here.
+      // Group roles remain separate from the rank sequence.
       const ranks = config.rankRoleIds.map((id) =>
         guild.roles.cache.get(id)
       );
 
       if (ranks.some((role) => !role)) {
         throw new Error(
-          "A configured staff rank no longer exists. Check rankRoleIds in config.json."
+          "A configured staff rank is missing. Check config.json."
         );
       }
 
-      let currentRankIndex = -1;
+      let currentIndex = -1;
 
-      for (
-        let index = 0;
-        index < ranks.length;
-        index++
-      ) {
-        if (target.roles.cache.has(ranks[index].id)) {
-          currentRankIndex = index;
+      ranks.forEach((role, index) => {
+        if (target.roles.cache.has(role.id)) {
+          currentIndex = index;
         }
-      }
+      });
 
-      if (currentRankIndex === -1) {
+      if (currentIndex === -1) {
         throw new Error(
-          "This member has no configured staff rank. Use /giverole to assign their first rank."
+          "Assign the first staff rank with /giverole before promoting."
         );
       }
 
-      if (currentRankIndex === ranks.length - 1) {
+      if (currentIndex === ranks.length - 1) {
         throw new Error(
           "This member already has the highest configured rank."
         );
       }
 
-      assignedRole = ranks[currentRankIndex + 1];
+      assignedRole = ranks[currentIndex + 1];
 
+      // Remove only rank roles from the supplied rank list.
       previousRanks = ranks.filter((role) =>
         target.roles.cache.has(role.id)
       );
-    } else if (
-      interaction.commandName === "giverole"
-    ) {
-      const selectedRole =
-        interaction.options.getRole("role", true);
-
+    } else if (interaction.commandName === "giverole") {
       assignedRole = guild.roles.cache.get(
-        selectedRole.id
+        interaction.options.getRole("role", true).id
       );
     } else {
       throw new Error(
@@ -607,12 +758,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (!assignedRole) {
-      throw new Error(
-        "The selected role no longer exists."
-      );
+      throw new Error("The selected role no longer exists.");
     }
 
-    // Enforces Director restrictions for both commands.
     checkRole(
       actor,
       target,
@@ -624,22 +772,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
     );
 
     if (target.roles.cache.has(assignedRole.id)) {
-      throw new Error(
-        "This member already has that role."
-      );
+      throw new Error("This member already has that role.");
     }
 
     if (
       previousRanks.some(
         (role) =>
           role.managed ||
-          role.comparePositionTo(
-            bot.roles.highest
-          ) >= 0
+          role.comparePositionTo(bot.roles.highest) >= 0 ||
+          (
+            actor.id !== guild.ownerId &&
+            role.comparePositionTo(actor.roles.highest) >= 0
+          )
       )
     ) {
       throw new Error(
-        "The bot cannot remove a current staff rank. Move its role higher."
+        "A previous rank cannot be removed within the bot's or your role hierarchy."
       );
     }
 
@@ -648,31 +796,38 @@ client.on(Events.InteractionCreate, async (interaction) => {
       `${interaction.user.tag} (${actor.id}): ${reason}`
     ).slice(0, 512);
 
-    await target.roles.add(
-      assignedRole,
-      auditReason
-    );
+    // Add the new role first.
+    await target.roles.add(assignedRole, auditReason);
 
-    if (previousRanks.length > 0) {
+    // Then remove previous configured rank roles.
+    if (previousRanks.length) {
       try {
-        await target.roles.remove(
-          previousRanks,
-          auditReason
-        );
+        // Separate role removals preserve unrelated roles.
+        for (const rank of previousRanks) {
+          await target.roles.remove(rank, auditReason);
+        }
       } catch (error) {
+        // Restore the previous ranks if promotion fails.
         try {
+          for (const rank of previousRanks) {
+            await target.roles.add(
+              rank,
+              "Restore previous rank after failed promotion"
+            );
+          }
+
           await target.roles.remove(
             assignedRole,
-            "Rollback after failed promotion"
+            "Rollback failed promotion"
           );
         } catch {
           throw new Error(
-            "The promotion partially failed, and rollback failed. Check this member's roles manually."
+            "Promotion partially failed and rollback failed. Check the member's roles manually."
           );
         }
 
         throw new Error(
-          "The previous ranks could not be removed. The new rank was rolled back. Check this member's roles."
+          "Previous rank removal failed. The promotion was rolled back."
         );
       }
     }
@@ -680,15 +835,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const isPromotion =
       interaction.commandName === "promote";
 
-    const title = isPromotion
-      ? "Staff Promotion"
-      : "Role Assignment";
-
     let logNotice = "";
 
     try {
       await sendRoleLog(
-        title,
+        isPromotion ? "Staff Promotion" : "Role Assignment",
         actor,
         target,
         assignedRole,
@@ -697,24 +848,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
       );
     } catch (error) {
       console.error(
-        `Role log failed: ${
-          error.code || error.name
-        }`
+        `Role log failed: ${error.code || error.name}`
       );
 
       logNotice =
-        "\n\nThe role change succeeded, but the log could not be posted. Check the log channel permissions.";
+        "\n\nThe role change succeeded, but the log could not be posted.";
     }
 
-    const responseFields = [
+    const fields = [
       {
         name: "Staff Member",
-        value: `<@${target.id}>`,
+        value: `<@${memberId}>`,
       },
       {
-        name: isPromotion
-          ? "New Rank"
-          : "Assigned Role",
+        name: isPromotion ? "New Rank" : "Assigned Role",
         value: `<@&${assignedRole.id}>`,
       },
       {
@@ -723,9 +870,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       },
     ];
 
-    if (previousRanks.length > 0) {
-      responseFields.push({
-        name: "Previous Rank",
+    if (previousRanks.length) {
+      fields.push({
+        name: "Removed Staff Ranks",
         value: previousRanks
           .map((rank) => `<@&${rank.id}>`)
           .join(", "),
@@ -734,28 +881,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     await replyPanel(
       interaction,
-      isPromotion
-        ? "Promotion Completed"
-        : "Role Assigned",
+      isPromotion ? "Promotion Completed" : "Role Assigned",
       reason + logNotice,
       logNotice ? 0xf39c12 : 0x2ecc71,
-      responseFields
+      fields
     );
   } catch (error) {
     console.error(
-      `Command failed: ${
-        error.code || error.name
-      }`
+      `Command failed: ${error.code || error.name}`
     );
-
-    const message = error.code
-      ? "The action failed. Check bot permissions, role hierarchy, and disk access."
-      : error.message;
 
     await replyPanel(
       interaction,
       "Command Failed",
-      message,
+      error.code
+        ? "The action failed. Check bot permissions, role hierarchy, and disk access."
+        : error.message,
       0xe74c3c
     ).catch(() => {});
   } finally {
@@ -767,16 +908,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.Error, (error) => {
   console.error(
-    `Discord client error: ${
-      error.code || error.name
-    }`
+    `Discord client error: ${error.code || error.name}`
   );
 });
 
 if (!process.env.DISCORD_TOKEN) {
-  throw new Error(
-    "Add DISCORD_TOKEN to your environment variables. Developer Error"
-  );
+  throw new Error("Set DISCORD_TOKEN in your environment.");
 }
 
 client.login(process.env.DISCORD_TOKEN).catch((error) => {

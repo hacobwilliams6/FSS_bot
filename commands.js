@@ -16,12 +16,12 @@ const reasonOption = (option) =>
 const commands = [
   new SlashCommandBuilder()
     .setName("infraction")
-    .setDescription("Log a staff infraction and create a forum post")
+    .setDescription("Log a staff infraction")
     .addUserOption(memberOption)
     .addStringOption((option) =>
       option
         .setName("type")
-        .setDescription("The type of infraction")
+        .setDescription("Infraction type")
         .setRequired(true)
         .addChoices(
           { name: "Warning", value: "Warning" },
@@ -34,29 +34,40 @@ const commands = [
 
   new SlashCommandBuilder()
     .setName("infractions")
-    .setDescription("View a staff member's recorded infractions")
+    .setDescription("View a staff member's infraction history")
     .addUserOption(memberOption)
     .addIntegerOption((option) =>
       option
         .setName("page")
-        .setDescription("The page to view")
+        .setDescription("Page number")
         .setMinValue(1)
     ),
 
   new SlashCommandBuilder()
+    .setName("revokeinfraction")
+    .setDescription("Revoke an infraction and update its forum post")
+    .addStringOption((option) =>
+      option
+        .setName("record_id")
+        .setDescription("The complete Record ID from the infraction")
+        .setRequired(true)
+    )
+    .addStringOption(reasonOption),
+
+  new SlashCommandBuilder()
     .setName("promote")
-    .setDescription("Promote a staff member to their next rank")
+    .setDescription("Add the next staff rank and remove the previous rank")
     .addUserOption(memberOption)
     .addStringOption(reasonOption),
 
   new SlashCommandBuilder()
     .setName("giverole")
-    .setDescription("Give a member a role within your authority")
+    .setDescription("Assign a role within your authority")
     .addUserOption(memberOption)
     .addRoleOption((option) =>
       option
         .setName("role")
-        .setDescription("The role to give")
+        .setDescription("The role to assign")
         .setRequired(true)
     )
     .addStringOption(reasonOption),
