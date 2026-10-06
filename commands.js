@@ -26,7 +26,10 @@ const commands = [
         .addChoices(
           { name: "Warning", value: "Warning" },
           { name: "Strike", value: "Strike" },
-          { name: "Suspension record", value: "Suspension" },
+          {
+            name: "Suspension record",
+            value: "Suspension",
+          },
           { name: "Other", value: "Other" }
         )
     )
@@ -76,3 +79,5 @@ const commands = [
 module.exports = commands.map((command) =>
   command.setDMPermission(false).toJSON()
 );
+
+module.exports.push(require("./tickets").command);
