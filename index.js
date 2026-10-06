@@ -166,6 +166,7 @@ function checkStaffTarget(actor, target, guild) {
   }
 }
 
+// Returns failed channel IDs without undoing a completed role change.
 async function sendRoleLog(
   title,
   actor,
@@ -174,17 +175,6 @@ async function sendRoleLog(
   reason,
   previousRanks
 ) {
-  const channel = await target.guild.channels.fetch(
-    config.promotionLogId
-  );
-
-  if (
-    !channel?.isTextBased() ||
-    typeof channel.send !== "function"
-  ) {
-    throw new Error("Invalid role log channel.");
-  }
-
   const embed = createPanel(title, reason, 0x2ecc71)
     .addFields(
       {
@@ -210,10 +200,46 @@ async function sendRoleLog(
     });
   }
 
-  await channel.send({
-    embeds: [embed],
-    allowedMentions,
-  });
+  // Promotion and giverole logs.
+  const channelIds = ["1555987533278482463"];
+
+  // Promotions also appear in this channel.
+  if (title === "Staff Promotion") {
+    channelIds.push("1555984503288369293");
+  }
+
+  const failedChannels = [];
+
+  for (const channelId of channelIds) {
+    try {
+      const channel = await target.guild.channels.fetch(
+        channelId
+      );
+
+      if (
+        !channel?.isTextBased() ||
+        typeof channel.send !== "function"
+      ) {
+        throw new Error(
+          "The log channel cannot receive messages."
+        );
+      }
+
+      await channel.send({
+        embeds: [embed],
+        allowedMentions,
+      });
+    } catch (error) {
+      console.error(
+        `Role log failed in ${channelId}:`,
+        error
+      );
+
+      failedChannels.push(channelId);
+    }
+  }
+
+  return failedChannels;
 }
 
 client.once(Events.ClientReady, (readyClient) => {
@@ -222,7 +248,7 @@ client.once(Events.ClientReady, (readyClient) => {
   console.log("Staff commands are active.");
   console.log("Ticket commands and buttons are active.");
   console.log("Selected-rank promotions are enabled.");
-  console.log("Public staff embed responses are enabled.");
+  console.log("Promotions post to both configured channels.");
 });
 
 async function handleStaffCommand(interaction) {
@@ -363,7 +389,9 @@ async function handleStaffCommand(interaction) {
         },
         {
           name: "Revoked",
-          value: String(memberRecords.length - activeCount),
+          value: String(
+            memberRecords.length - activeCount
+          ),
           inline: true,
         },
         {
@@ -506,7 +534,10 @@ async function handleStaffCommand(interaction) {
             ).catch(() => {});
           }
         } catch (error) {
-          console.error("Forum revocation update failed:", error);
+          console.error(
+            "Forum revocation update failed:",
+            error
+          );
 
           forumNotice =
             "\n\nThe saved record was revoked, but the original forum post could not be updated. Check the post and bot permissions manually.";
@@ -661,7 +692,10 @@ async function handleStaffCommand(interaction) {
       try {
         saveInfractions();
       } catch (error) {
-        console.error("Forum link save failed:", error);
+        console.error(
+          "Forum link save failed:",
+          error
+        );
 
         await replyPanel(
           interaction,
@@ -711,7 +745,7 @@ async function handleStaffCommand(interaction) {
       return;
     }
 
-    // Role assignment and selected-rank promotion.
+    // Promotions and role assignments.
     await guild.roles.fetch();
 
     const bot = await guild.members.fetchMe();
@@ -786,8 +820,7 @@ async function handleStaffCommand(interaction) {
 
       assignedRole = ranks[selectedIndex];
 
-      // Only configured staff rank roles are removed.
-      // Manager and unrelated group roles remain untouched.
+      // Group roles such as Manager are not removed.
       previousRanks = ranks.filter((role) =>
         target.roles.cache.has(role.id)
       );
@@ -803,7 +836,7 @@ async function handleStaffCommand(interaction) {
       );
     }
 
-    // Includes the Directors-only restriction above Manager.
+    // Retains the Directors-only restriction above Manager.
     checkRole(
       actor,
       target,
@@ -824,7 +857,9 @@ async function handleStaffCommand(interaction) {
       previousRanks.some(
         (role) =>
           role.managed ||
-          role.comparePositionTo(bot.roles.highest) >= 0 ||
+          role.comparePositionTo(
+            bot.roles.highest
+          ) >= 0 ||
           (
             actor.id !== guild.ownerId &&
             role.comparePositionTo(
@@ -843,13 +878,13 @@ async function handleStaffCommand(interaction) {
       `${interaction.user.tag} (${actor.id}): ${reason}`
     ).slice(0, 512);
 
-    // Add the selected rank first.
+    // Add the selected role first.
     await target.roles.add(
       assignedRole,
       auditReason
     );
 
-    // Remove previous staff ranks.
+    // Remove previous configured staff ranks.
     if (previousRanks.length > 0) {
       try {
         for (const rank of previousRanks) {
@@ -889,7 +924,7 @@ async function handleStaffCommand(interaction) {
     let logNotice = "";
 
     try {
-      await sendRoleLog(
+      const failedChannels = await sendRoleLog(
         isPromotion
           ? "Staff Promotion"
           : "Role Assignment",
@@ -899,11 +934,20 @@ async function handleStaffCommand(interaction) {
         reason,
         previousRanks
       );
+
+      if (failedChannels.length > 0) {
+        logNotice =
+          "\n\nThe role change succeeded, but posting failed in: " +
+          failedChannels
+            .map((id) => `<#${id}>`)
+            .join(", ") +
+          ". Check those channels before repeating the action.";
+      }
     } catch (error) {
-      console.error("Role log failed:", error);
+      console.error("Role logging failed:", error);
 
       logNotice =
-        "\n\nThe role change succeeded, but the log could not be posted.";
+        "\n\nThe role change succeeded, but logging failed. Check Render's logs.";
     }
 
     const fields = [
@@ -961,7 +1005,7 @@ async function handleStaffCommand(interaction) {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    // Route ticket commands and buttons first.
+    // Ticket commands and buttons must run first.
     if (await ticketSystem.handle(interaction)) {
       return;
     }
