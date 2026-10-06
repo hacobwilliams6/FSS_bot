@@ -32,7 +32,20 @@ const settings = {
   //   name: "Management",
   //   staffRoleIds: ["ROLE_ID"]
   // }
-  departments: {},
+  departments: {
+  "1556240000708780132": {
+    name: "General Support",
+    staffRoleIds: ["1556149339577909359"],
+  },
+  "1556388052065058927": {
+    name: "Staff Report",
+    staffRoleIds: ["1556149339577909359"],
+  },
+  "1556387598010949742": {
+    name: "Administrative Tickets",
+    staffRoleIds: ["1556149339577909359"],
+  },
+},
 };
 
 const folder = path.join(__dirname, "data");
