@@ -221,6 +221,7 @@ client.once(Events.ClientReady, (readyClient) => {
   console.log("FSS Bot is online.");
   console.log("Staff commands are active.");
   console.log("Ticket commands and buttons are active.");
+  console.log("Selected-rank promotions are enabled.");
   console.log("Public staff embed responses are enabled.");
 });
 
@@ -261,7 +262,6 @@ async function handleStaffCommand(interaction) {
     return;
   }
 
-  // Staff-command responses are public.
   await interaction.deferReply();
 
   let actionKey;
@@ -506,11 +506,7 @@ async function handleStaffCommand(interaction) {
             ).catch(() => {});
           }
         } catch (error) {
-          console.error(
-            `Forum revocation update failed: ${
-              error.code || error.name
-            }`
-          );
+          console.error("Forum revocation update failed:", error);
 
           forumNotice =
             "\n\nThe saved record was revoked, but the original forum post could not be updated. Check the post and bot permissions manually.";
@@ -642,11 +638,7 @@ async function handleStaffCommand(interaction) {
           },
         });
       } catch (error) {
-        console.error(
-          `Forum post failed: ${
-            error.code || error.name
-          }`
-        );
+        console.error("Forum post failed:", error);
 
         await replyPanel(
           interaction,
@@ -669,11 +661,7 @@ async function handleStaffCommand(interaction) {
       try {
         saveInfractions();
       } catch (error) {
-        console.error(
-          `Forum link save failed: ${
-            error.code || error.name
-          }`
-        );
+        console.error("Forum link save failed:", error);
 
         await replyPanel(
           interaction,
@@ -723,6 +711,7 @@ async function handleStaffCommand(interaction) {
       return;
     }
 
+    // Role assignment and selected-rank promotion.
     await guild.roles.fetch();
 
     const bot = await guild.members.fetchMe();
@@ -769,15 +758,35 @@ async function handleStaffCommand(interaction) {
         );
       }
 
-      if (currentIndex === ranks.length - 1) {
+      const selectedRank = interaction.options.getRole(
+        "rank"
+      );
+
+      if (!selectedRank) {
         throw new Error(
-          "This member already has the highest configured rank."
+          "The rank option is missing. Update commands.js and run node deploy-commands.js."
         );
       }
 
-      assignedRole = ranks[currentIndex + 1];
+      const selectedIndex = config.rankRoleIds.indexOf(
+        selectedRank.id
+      );
 
-      // Only configured staff ranks are removed.
+      if (selectedIndex === -1) {
+        throw new Error(
+          "Choose a rank from the configured staff rank list. Group roles cannot be used as promotion ranks."
+        );
+      }
+
+      if (selectedIndex <= currentIndex) {
+        throw new Error(
+          "Choose a rank higher than the member's current rank."
+        );
+      }
+
+      assignedRole = ranks[selectedIndex];
+
+      // Only configured staff rank roles are removed.
       // Manager and unrelated group roles remain untouched.
       previousRanks = ranks.filter((role) =>
         target.roles.cache.has(role.id)
@@ -794,6 +803,7 @@ async function handleStaffCommand(interaction) {
       );
     }
 
+    // Includes the Directors-only restriction above Manager.
     checkRole(
       actor,
       target,
@@ -833,11 +843,13 @@ async function handleStaffCommand(interaction) {
       `${interaction.user.tag} (${actor.id}): ${reason}`
     ).slice(0, 512);
 
+    // Add the selected rank first.
     await target.roles.add(
       assignedRole,
       auditReason
     );
 
+    // Remove previous staff ranks.
     if (previousRanks.length > 0) {
       try {
         for (const rank of previousRanks) {
@@ -888,11 +900,7 @@ async function handleStaffCommand(interaction) {
         previousRanks
       );
     } catch (error) {
-      console.error(
-        `Role log failed: ${
-          error.code || error.name
-        }`
-      );
+      console.error("Role log failed:", error);
 
       logNotice =
         "\n\nThe role change succeeded, but the log could not be posted.";
@@ -934,11 +942,7 @@ async function handleStaffCommand(interaction) {
       fields
     );
   } catch (error) {
-    console.error(
-      `Command failed: ${
-        error.code || error.name
-      }`
-    );
+    console.error("Command failed:", error);
 
     await replyPanel(
       interaction,
@@ -957,7 +961,7 @@ async function handleStaffCommand(interaction) {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    // Handle ticket commands and buttons BEFORE staff commands.
+    // Route ticket commands and buttons first.
     if (await ticketSystem.handle(interaction)) {
       return;
     }
@@ -968,11 +972,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     await handleStaffCommand(interaction);
   } catch (error) {
-    console.error(
-      `Interaction error: ${
-        error.code || error.name
-      }`
-    );
+    console.error("Interaction error:", error);
 
     const response = {
       embeds: [
@@ -994,11 +994,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 client.on(Events.Error, (error) => {
-  console.error(
-    `Discord client error: ${
-      error.code || error.name
-    }`
-  );
+  console.error("Discord client error:", error);
 });
 
 if (!process.env.DISCORD_TOKEN) {

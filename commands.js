@@ -57,10 +57,16 @@ const commands = [
     )
     .addStringOption(reasonOption),
 
-  new SlashCommandBuilder()
+    new SlashCommandBuilder()
     .setName("promote")
-    .setDescription("Add the next staff rank and remove the previous rank")
+    .setDescription("Promote a staff member to a selected higher rank")
     .addUserOption(memberOption)
+    .addRoleOption((option) =>
+      option
+        .setName("rank")
+        .setDescription("The staff rank to promote this member to")
+        .setRequired(true)
+    )
     .addStringOption(reasonOption),
 
   new SlashCommandBuilder()
