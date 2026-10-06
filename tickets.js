@@ -18,7 +18,10 @@ const staffConfig = require("./config.json");
 const settings = {
   panelChannelId: "1556148394156757033",
   logsChannelId: "1556149167288614932",
-  supportRoleIds: ["1556149339577909359"],
+
+  supportRoleIds: [
+    "1556149339577909359",
+  ],
 
   higherUpRoleIds: [
     "1555794061598793779",
@@ -26,26 +29,20 @@ const settings = {
     "1555789299910443068",
   ],
 
-  // Add approved department categories here later.
-  // Example:
-  // "CATEGORY_ID": {
-  //   name: "Management",
-  //   staffRoleIds: ["ROLE_ID"]
-  // }
   departments: {
-  "1556240000708780132": {
-    name: "General Support",
-    staffRoleIds: ["1556149339577909359"],
+    "1556240000708780132": {
+      name: "Ticket Category 1",
+      staffRoleIds: ["1556149339577909359"],
+    },
+    "1556388052065058927": {
+      name: "Ticket Category 2",
+      staffRoleIds: ["1556149339577909359"],
+    },
+    "1556387598010949742": {
+      name: "Ticket Category 3",
+      staffRoleIds: ["1556149339577909359"],
+    },
   },
-  "1556388052065058927": {
-    name: "Staff Report",
-    staffRoleIds: ["1556149339577909359"],
-  },
-  "1556387598010949742": {
-    name: "Administrative Tickets",
-    staffRoleIds: ["1556149339577909359"],
-  },
-},
 };
 
 const folder = path.join(__dirname, "data");
@@ -57,11 +54,25 @@ let tickets = fs.existsSync(file)
   ? JSON.parse(fs.readFileSync(file, "utf8"))
   : {};
 
+if (
+  !tickets ||
+  typeof tickets !== "object" ||
+  Array.isArray(tickets)
+) {
+  throw new Error(
+    "Invalid tickets database. Restore a backup of data/tickets.json."
+  );
+}
+
 const locks = new Set();
 const noMentions = { parse: [] };
 
 function save() {
-  fs.writeFileSync(file + ".tmp", JSON.stringify(tickets, null, 2));
+  fs.writeFileSync(
+    file + ".tmp",
+    JSON.stringify(tickets, null, 2)
+  );
+
   fs.renameSync(file + ".tmp", file);
 }
 
@@ -70,7 +81,9 @@ function panel(title, description, color = 0x3498db) {
     .setTitle(title)
     .setDescription(description)
     .setColor(color)
-    .setFooter({ text: "Florida State Roleplay | Support" })
+    .setFooter({
+      text: "Florida State Roleplay | Support",
+    })
     .setTimestamp();
 }
 
@@ -85,7 +98,10 @@ function isManagement(member) {
 function canSupport(member, ticket) {
   return (
     isManagement(member) ||
-    hasRole(member, ticket.staffRoleIds || settings.supportRoleIds)
+    hasRole(
+      member,
+      ticket.staffRoleIds || settings.supportRoleIds
+    )
   );
 }
 
@@ -128,13 +144,17 @@ async function announce(channel, title, description) {
 }
 
 async function log(guild, title, description, files = []) {
-  const channel = await guild.channels.fetch(settings.logsChannelId);
+  const channel = await guild.channels.fetch(
+    settings.logsChannelId
+  );
 
   if (
     !channel?.isTextBased() ||
     typeof channel.send !== "function"
   ) {
-    throw new Error("The ticket log channel is unavailable.");
+    throw new Error(
+      "The ticket log channel is unavailable."
+    );
   }
 
   return channel.send({
@@ -153,25 +173,47 @@ function overwrites(guild, ticket) {
     PermissionFlagsBits.EmbedLinks,
   ];
 
-  // A Map merges permissions when someone has several roles.
   const permissions = new Map();
 
+  // Type 0: role.
   permissions.set(guild.id, {
     id: guild.id,
+    type: 0,
     deny: [PermissionFlagsBits.ViewChannel],
   });
 
-  const permittedIds = [
-    guild.client.user.id,
-    ticket.ownerId,
-    ...(ticket.participants || []),
+  const roleIds = [
     ...(ticket.staffRoleIds || settings.supportRoleIds),
     ...staffConfig.authorizedRoleIds,
   ];
 
-  for (const id of new Set(permittedIds)) {
+  for (const id of new Set(roleIds)) {
+    if (id === guild.id) continue;
+
     permissions.set(id, {
       id,
+      type: 0,
+      allow,
+    });
+  }
+
+  // Type 1: member.
+  const memberIds = [
+    guild.client.user.id,
+    ticket.ownerId,
+    ...(ticket.participants || []),
+  ];
+
+  // Preserve the claimant's channel access when moving.
+  // Command authorization still requires a support or MGT role.
+  if (ticket.claimedBy) {
+    memberIds.push(ticket.claimedBy);
+  }
+
+  for (const id of new Set(memberIds)) {
+    permissions.set(id, {
+      id,
+      type: 1,
       allow,
     });
   }
@@ -195,11 +237,15 @@ async function transcript(channel, ticket) {
     before = batch.last().id;
   }
 
-  messages.sort(
-    (a, b) =>
-      a.createdTimestamp - b.createdTimestamp ||
-      (BigInt(a.id) < BigInt(b.id) ? -1 : 1)
-  );
+  messages.sort((a, b) => {
+    const difference =
+      a.createdTimestamp - b.createdTimestamp;
+
+    if (difference !== 0) return difference;
+    if (a.id === b.id) return 0;
+
+    return BigInt(a.id) < BigInt(b.id) ? -1 : 1;
+  });
 
   const lines = [
     "Florida State Roleplay — Ticket Transcript",
@@ -216,11 +262,18 @@ async function transcript(channel, ticket) {
       `${message.author.tag} (${message.author.id})`
     );
 
-    if (message.content) lines.push(message.content);
+    if (message.content) {
+      lines.push(message.content);
+    }
 
     for (const embed of message.embeds) {
-      if (embed.title) lines.push(`Embed title: ${embed.title}`);
-      if (embed.description) lines.push(embed.description);
+      if (embed.title) {
+        lines.push(`Embed title: ${embed.title}`);
+      }
+
+      if (embed.description) {
+        lines.push(embed.description);
+      }
 
       for (const field of embed.fields || []) {
         lines.push(`${field.name}: ${field.value}`);
@@ -234,7 +287,9 @@ async function transcript(channel, ticket) {
     }
 
     if (message.editedAt) {
-      lines.push(`Edited: ${message.editedAt.toISOString()}`);
+      lines.push(
+        `Edited: ${message.editedAt.toISOString()}`
+      );
     }
 
     lines.push("");
@@ -242,7 +297,9 @@ async function transcript(channel, ticket) {
 
   return new AttachmentBuilder(
     Buffer.from(lines.join("\n"), "utf8"),
-    { name: `ticket-${channel.id}.txt` }
+    {
+      name: `ticket-${channel.id}.txt`,
+    }
   );
 }
 
@@ -258,7 +315,9 @@ const command = new SlashCommandBuilder()
   )
 
   .addSubcommand((sub) =>
-    sub.setName("claim").setDescription("Claim this ticket")
+    sub
+      .setName("claim")
+      .setDescription("Claim this ticket")
   )
 
   .addSubcommand((sub) =>
@@ -277,11 +336,11 @@ const command = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName("move")
-      .setDescription("Move this ticket to an approved department")
+      .setDescription("Move this ticket to an approved category")
       .addChannelOption((option) =>
         option
           .setName("category")
-          .setDescription("Approved department category")
+          .setDescription("Approved ticket category")
           .addChannelTypes(ChannelType.GuildCategory)
           .setRequired(true)
       )
@@ -368,7 +427,9 @@ async function handle(interaction) {
 
   try {
     if (interaction.guildId !== staffConfig.guildId) {
-      throw new Error("This bot is configured for a different server.");
+      throw new Error(
+        "This bot is configured for a different server."
+      );
     }
 
     const action = slash
@@ -376,6 +437,7 @@ async function handle(interaction) {
       : interaction.customId.split(":")[1];
 
     const guild = interaction.guild;
+
     const member = await guild.members.fetch({
       user: interaction.user.id,
       force: true,
@@ -383,20 +445,24 @@ async function handle(interaction) {
 
     lockKey =
       action === "open"
-        ? `open:${member.id}`
+        ? `open:${guild.id}:${member.id}`
         : `${guild.id}:${interaction.channelId}`;
 
     if (locks.has(lockKey)) {
       lockKey = null;
-      throw new Error("Another ticket action is running. Try again shortly.");
+
+      throw new Error(
+        "Another ticket action is running. Try again shortly."
+      );
     }
 
     locks.add(lockKey);
 
-    // Management posts this once.
     if (action === "panel") {
       if (!isManagement(member)) {
-        throw new Error("Only management can post the ticket panel.");
+        throw new Error(
+          "Only management can post the ticket panel."
+        );
       }
 
       const destination = await guild.channels.fetch(
@@ -407,7 +473,9 @@ async function handle(interaction) {
         !destination?.isTextBased() ||
         typeof destination.send !== "function"
       ) {
-        throw new Error("The ticket panel channel is unavailable.");
+        throw new Error(
+          "The ticket panel channel is unavailable."
+        );
       }
 
       await destination.send({
@@ -441,11 +509,14 @@ async function handle(interaction) {
     }
 
     if (action === "open") {
-      if (interaction.channelId !== settings.panelChannelId) {
-        throw new Error("Open tickets from the official ticket panel.");
+      if (
+        interaction.channelId !== settings.panelChannelId
+      ) {
+        throw new Error(
+          "Open tickets from the official ticket panel."
+        );
       }
 
-      // Remove stale entries for channels already deleted manually.
       for (const [id, existing] of Object.entries(tickets)) {
         if (existing.ownerId !== member.id) continue;
 
@@ -458,7 +529,9 @@ async function handle(interaction) {
         }
 
         if (existingChannel) {
-          throw new Error(`You already have a ticket: <#${id}>.`);
+          throw new Error(
+            `You already have a ticket: <#${id}>.`
+          );
         }
 
         delete tickets[id];
@@ -496,7 +569,9 @@ async function handle(interaction) {
         await channel.send({
           content:
             `<@${member.id}> ` +
-            settings.supportRoleIds.map((id) => `<@&${id}>`).join(" "),
+            settings.supportRoleIds
+              .map((id) => `<@&${id}>`)
+              .join(" "),
           embeds: [
             panel(
               "Support Ticket",
@@ -512,13 +587,13 @@ async function handle(interaction) {
           },
         });
       } catch (error) {
-        // Do not leave an untracked channel if setup fails.
         try {
           await channel.delete("Ticket setup failed");
+
           delete tickets[channel.id];
           save();
         } catch {
-          // Retain the entry if deletion fails.
+          // Keep the record if channel cleanup fails.
         }
 
         throw error;
@@ -542,7 +617,9 @@ async function handle(interaction) {
     const ticket = tickets[interaction.channelId];
 
     if (!ticket) {
-      throw new Error("Use this command inside a bot-created ticket.");
+      throw new Error(
+        "Use this command inside a bot-created ticket."
+      );
     }
 
     const channel = interaction.channel;
@@ -552,11 +629,29 @@ async function handle(interaction) {
 
     if (action === "claim") {
       if (!support) {
-        throw new Error("Only ticket staff can claim tickets.");
+        throw new Error(
+          "Only ticket staff can claim tickets."
+        );
       }
 
-      if (ticket.claimedBy && ticket.claimedBy !== member.id && !management) {
-        throw new Error("This ticket is already claimed.");
+      if (
+        ticket.claimedBy &&
+        ticket.claimedBy !== member.id &&
+        !management
+      ) {
+        throw new Error(
+          "This ticket is already claimed."
+        );
+      }
+
+      if (ticket.claimedBy === member.id) {
+        await reply(
+          interaction,
+          "Ticket Already Claimed",
+          "You are already handling this ticket."
+        );
+
+        return true;
       }
 
       const previous = ticket.claimedBy;
@@ -575,25 +670,41 @@ async function handle(interaction) {
         `<@${member.id}> is handling this ticket.`
       );
 
-      await reply(interaction, "Ticket Claimed", "You are handling this ticket.");
+      await reply(
+        interaction,
+        "Ticket Claimed",
+        "You are handling this ticket."
+      );
+
       return true;
     }
 
-    // Only the opener may answer the current close request.
     if (action === "approve" || action === "decline") {
       if (
         member.id !== ticket.ownerId ||
         !ticket.closeRequestId ||
         interaction.message.id !== ticket.closeRequestId
       ) {
-        throw new Error("Only the opener can answer the current close request.");
+        throw new Error(
+          "Only the opener can answer the current close request."
+        );
       }
 
       if (action === "decline") {
-        ticket.closeRequestId = null;
-        save();
+        const previousRequest = ticket.closeRequestId;
 
-        await interaction.message.edit({ components: [] });
+        ticket.closeRequestId = null;
+
+        try {
+          save();
+        } catch (error) {
+          ticket.closeRequestId = previousRequest;
+          throw error;
+        }
+
+        await interaction.message.edit({
+          components: [],
+        });
 
         await announce(
           channel,
@@ -610,14 +721,18 @@ async function handle(interaction) {
         return true;
       }
 
-      // Approval continues to the transcript-and-close section.
+      // Approval continues to the close section.
     } else {
       if (!support) {
-        throw new Error("Only authorized ticket staff can use this action.");
+        throw new Error(
+          "Only authorized ticket staff can use this action."
+        );
       }
 
       if (!claimed && !management) {
-        throw new Error("Claim this ticket before managing it.");
+        throw new Error(
+          "Claim this ticket before managing it."
+        );
       }
     }
 
@@ -630,7 +745,11 @@ async function handle(interaction) {
         .replace(/^-|-$/g, "")
         .slice(0, 80);
 
-      if (!name) throw new Error("Enter a valid channel name.");
+      if (!name) {
+        throw new Error(
+          "Enter a valid channel name."
+        );
+      }
 
       await channel.setName(name);
 
@@ -639,69 +758,130 @@ async function handle(interaction) {
         "Ticket Renamed",
         `The ticket is now named **${name}**.`
       );
+
       return true;
     }
 
     if (action === "move") {
-      const category = interaction.options.getChannel("category", true);
-      const department = settings.departments[category.id];
+      const category = interaction.options.getChannel(
+        "category",
+        true
+      );
+
+      const department =
+        settings.departments[category.id];
 
       if (!department) {
         throw new Error(
-          "This category has not been configured as an approved department."
+          "This category has not been configured as an approved ticket category."
         );
       }
 
+      // Keep claimedBy exactly as it is.
       const updated = {
         ...ticket,
         staffRoleIds: [...department.staffRoleIds],
-        claimedBy: null,
       };
 
-      // Apply explicit permissions rather than inheriting a public category.
       const previousParent = channel.parentId;
 
-      await channel.setParent(category.id, {
-        lockPermissions: false,
-      });
+      const previousOverwrites =
+        channel.permissionOverwrites.cache.map(
+          (overwrite) => ({
+            id: overwrite.id,
+            type: overwrite.type,
+            allow: overwrite.allow.bitfield,
+            deny: overwrite.deny.bitfield,
+          })
+        );
+
+      let parentChanged = false;
 
       try {
+        await channel.setParent(category.id, {
+          lockPermissions: false,
+        });
+
+        parentChanged = true;
+
         await channel.permissionOverwrites.set(
           overwrites(guild, updated)
         );
+
+        tickets[channel.id] = updated;
+
+        try {
+          save();
+        } catch (error) {
+          tickets[channel.id] = ticket;
+          throw error;
+        }
       } catch (error) {
-        await channel.setParent(previousParent, {
-          lockPermissions: false,
-        }).catch(() => {});
+        if (parentChanged) {
+          let rollbackFailed = false;
+
+          try {
+            await channel.setParent(previousParent, {
+              lockPermissions: false,
+            });
+          } catch {
+            rollbackFailed = true;
+          }
+
+          try {
+            await channel.permissionOverwrites.set(
+              previousOverwrites
+            );
+          } catch {
+            rollbackFailed = true;
+          }
+
+          if (rollbackFailed) {
+            console.error("Ticket move error:", error);
+
+            throw new Error(
+              "The move failed and the previous category or permissions could not be fully restored. Check this ticket manually."
+            );
+          }
+        }
 
         throw error;
       }
 
-      tickets[channel.id] = updated;
-      save();
+      const claimDescription = updated.claimedBy
+        ? `The ticket remains claimed by <@${updated.claimedBy}>.`
+        : "The ticket remains unclaimed.";
 
       await announce(
         channel,
-        "Ticket Transferred",
-        `Transferred to **${department.name}**. ` +
-        "The new department can claim this ticket."
+        "Ticket Moved",
+        `Moved to **${category.name}**.\n${claimDescription}`
       );
 
       await reply(
         interaction,
         "Ticket Moved",
-        `Moved to **${department.name}**. The previous claim was cleared.`
+        `Moved to **${category.name}**.\n${claimDescription}`
       );
 
       return true;
     }
 
     if (action === "higherup") {
-      if (Date.now() - ticket.higherUpRequestedAt < 300000) {
-        throw new Error("Wait five minutes between higher-up requests.");
+      if (
+        Date.now() -
+          (ticket.higherUpRequestedAt || 0) <
+        300000
+      ) {
+        throw new Error(
+          "Wait five minutes between higher-up requests."
+        );
       }
 
-      const reason = interaction.options.getString("reason", true);
+      const reason = interaction.options.getString(
+        "reason",
+        true
+      );
 
       await channel.send({
         content: settings.higherUpRoleIds
@@ -732,36 +912,55 @@ async function handle(interaction) {
     }
 
     if (action === "add" || action === "remove") {
-      const user = interaction.options.getUser("member", true);
+      const user = interaction.options.getUser(
+        "member",
+        true
+      );
 
       if (
         user.id === ticket.ownerId ||
         user.id === guild.client.user.id
       ) {
-        throw new Error("The opener and bot cannot be added or removed.");
+        throw new Error(
+          "The opener and bot cannot be added or removed."
+        );
+      }
+
+      if (
+        action === "remove" &&
+        user.id === ticket.claimedBy
+      ) {
+        throw new Error(
+          "You cannot remove the current ticket claimant."
+        );
       }
 
       const updated = {
         ...ticket,
-        participants: [...ticket.participants],
+        participants: [...(ticket.participants || [])],
       };
 
       if (action === "add") {
         await guild.members.fetch(user.id);
 
         if (updated.participants.includes(user.id)) {
-          throw new Error("This member is already an added participant.");
+          throw new Error(
+            "This member is already an added participant."
+          );
         }
 
         updated.participants.push(user.id);
       } else {
         if (!updated.participants.includes(user.id)) {
-          throw new Error("This member is not an added participant.");
+          throw new Error(
+            "This member is not an added participant."
+          );
         }
 
-        updated.participants = updated.participants.filter(
-          (id) => id !== user.id
-        );
+        updated.participants =
+          updated.participants.filter(
+            (id) => id !== user.id
+          );
       }
 
       await channel.permissionOverwrites.set(
@@ -773,11 +972,17 @@ async function handle(interaction) {
 
       await announce(
         channel,
-        action === "add" ? "Participant Added" : "Participant Removed",
-        `<@${user.id}> was ${action === "add" ? "added" : "removed"} by <@${member.id}>.` +
-        (action === "remove"
-          ? "\nStaff-role or Administrator access is unaffected."
-          : "")
+        action === "add"
+          ? "Participant Added"
+          : "Participant Removed",
+        `<@${user.id}> was ${
+          action === "add" ? "added" : "removed"
+        } by <@${member.id}>.` +
+          (
+            action === "remove"
+              ? "\nStaff-role or Administrator access is unaffected."
+              : ""
+          )
       );
 
       await reply(
@@ -791,7 +996,9 @@ async function handle(interaction) {
 
     if (action === "closerequest") {
       if (ticket.closeRequestId) {
-        throw new Error("A close request is already pending.");
+        throw new Error(
+          "A close request is already pending."
+        );
       }
 
       const message = await channel.send({
@@ -816,11 +1023,21 @@ async function handle(interaction) {
               .setStyle(ButtonStyle.Secondary)
           ),
         ],
-        allowedMentions: { users: [ticket.ownerId] },
+        allowedMentions: {
+          users: [ticket.ownerId],
+        },
       });
 
       ticket.closeRequestId = message.id;
-      save();
+
+      try {
+        save();
+      } catch (error) {
+        ticket.closeRequestId = null;
+
+        await message.delete().catch(() => {});
+        throw error;
+      }
 
       await reply(
         interaction,
@@ -842,19 +1059,31 @@ async function handle(interaction) {
         action === "approve"
           ? "Ticket opener approved the close request."
           : slash && closing
-            ? interaction.options.getString("reason") || "Closed by staff."
+            ? interaction.options.getString("reason") ||
+              "Closed by staff."
             : closing
               ? "Closed by staff."
               : "Transcript requested.";
 
-      const attachment = await transcript(channel, ticket);
+      const attachment = await transcript(
+        channel,
+        ticket
+      );
 
-      // A failed transcript upload prevents channel deletion.
+      // Do not delete the channel unless the transcript
+      // was successfully uploaded to the log channel.
       await log(
         guild,
-        closing ? "Ticket Closure Transcript" : "Ticket Transcript",
+        closing
+          ? "Ticket Closure Transcript"
+          : "Ticket Transcript",
         `Ticket: ${channel.name} (${channel.id})\n` +
         `Opened by: <@${ticket.ownerId}>\n` +
+        `Claimed by: ${
+          ticket.claimedBy
+            ? `<@${ticket.claimedBy}>`
+            : "Unclaimed"
+        }\n` +
         `Action by: <@${member.id}>\n` +
         `Reason: ${reason}`,
         [attachment]
@@ -866,6 +1095,7 @@ async function handle(interaction) {
           "Transcript Saved",
           `The transcript was saved in <#${settings.logsChannelId}>.`
         );
+
         return true;
       }
 
@@ -885,24 +1115,29 @@ async function handle(interaction) {
       return true;
     }
 
-    throw new Error("Unknown ticket action.");
-  } catch (error) {
-    console.error(
-      `Ticket error: ${error.code || error.name}`
+    throw new Error(
+      "Unknown ticket action."
     );
+  } catch (error) {
+    console.error("Ticket error:", error);
 
     await reply(
       interaction,
       "Ticket Action Failed",
       error.code
-        ? "The action failed. Check channel permissions, upload limits, and the bot's logs. A ticket is not deleted if its transcript upload fails. dev error"
+        ? "The action failed. Check the detailed error in Render's logs."
         : error.message
     ).catch(() => {});
   } finally {
-    if (lockKey) locks.delete(lockKey);
+    if (lockKey) {
+      locks.delete(lockKey);
+    }
   }
 
   return true;
 }
 
-module.exports = { command, handle };
+module.exports = {
+  command,
+  handle,
+};
