@@ -28,7 +28,7 @@ const client = new Client({
 });
 
 // Loads automatic staff nickname updates.
-require("./nicknames")(client);
+
 
 const allowedMentions = { parse: [] };
 const activeActions = new Set();
