@@ -21,10 +21,16 @@ const ticketSystem = require("./tickets");
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ],
 });
+
+// Preserve nickname support when the existing module is installed.
+if (fs.existsSync(path.join(__dirname, "nicknames.js"))) {
+  require("./nicknames")(client);
+}
 
 const allowedMentions = { parse: [] };
 const activeActions = new Set();
@@ -140,6 +146,9 @@ function infractionEmbed(record) {
     );
   }
 
+  if (record.proofUrl) {
+    embed.addFields({name: "Evidence", value: `[View screenshot or clip](${record.proofUrl})`});
+  }
   return embed;
 }
 
@@ -175,6 +184,8 @@ async function sendRoleLog(
   reason,
   previousRanks
 ) {
+  if (title !== "Staff Promotion") return [];
+
   const embed = createPanel(title, reason, 0x2ecc71)
     .addFields(
       {
@@ -582,6 +593,19 @@ async function handleStaffCommand(interaction) {
 
     if (interaction.commandName === "infraction") {
       checkStaffTarget(actor, target, guild);
+      const proof = interaction.options.getAttachment("proof");
+      if (!proof) throw new Error("A screenshot or clip is required before issuing an infraction.");
+      if (!/^(image|video)\//.test(proof.contentType || "")) {
+        throw new Error("Proof must be an image or video attachment.");
+      }
+      const maxBytes = Math.min(interaction.attachmentSizeLimit || 10 * 1024 * 1024, 25 * 1024 * 1024);
+      if (proof.size > maxBytes) throw new Error("Proof is too large. Upload a smaller screenshot or clip.");
+      const response = await fetch(proof.url, {signal: AbortSignal.timeout(30000)});
+      if (!response.ok) throw new Error("Could not download the proof. No infraction was issued.");
+      const proofBytes = Buffer.from(await response.arrayBuffer());
+      if (proofBytes.length > maxBytes) throw new Error("Proof exceeds the upload limit.");
+      const proofName = "evidence" + (path.extname(proof.name || "") || ".bin").replace(/[^a-zA-Z0-9.]/g, "");
+
 
       const staffRoleIds = [
         ...config.rankRoleIds,
@@ -643,16 +667,10 @@ async function handleStaffCommand(interaction) {
         date: new Date().toISOString(),
         threadId: null,
         revoked: false,
+        proofUrl: proof.url,
+        proofName,
+        proofBy: actor.id,
       };
-
-      infractions.push(newRecord);
-
-      try {
-        saveInfractions();
-      } catch (error) {
-        infractions.pop();
-        throw error;
-      }
 
       let post;
 
@@ -665,6 +683,7 @@ async function handleStaffCommand(interaction) {
           appliedTags: tagIds,
           message: {
             embeds: [infractionEmbed(newRecord)],
+            files: [{attachment: proofBytes, name: proofName}],
             allowedMentions,
           },
         });
@@ -673,8 +692,8 @@ async function handleStaffCommand(interaction) {
 
         await replyPanel(
           interaction,
-          "Infraction Saved — Forum Post Failed",
-          "The record was saved, but the forum post failed. Check permissions before issuing another record.",
+          "Infraction Not Issued",
+          "The forum post or evidence upload failed. No infraction was saved. Check forum permissions and upload limits.",
           0xf39c12,
           [
             {
@@ -688,10 +707,22 @@ async function handleStaffCommand(interaction) {
       }
 
       newRecord.threadId = post.id;
+      try {
+        const starter = await post.fetchStarterMessage();
+        const uploaded = starter?.attachments.first();
+        if (!uploaded) throw new Error("Evidence attachment missing from forum post.");
+        newRecord.proofUrl = uploaded.url;
+        await starter.edit({embeds: [infractionEmbed(newRecord)], allowedMentions});
+      } catch (error) {
+        await post.delete("Incomplete evidence post").catch(() => {});
+        throw new Error("Could not confirm the evidence post. No infraction was saved. Check the forum for an incomplete post before retrying.");
+      }
+      infractions.push(newRecord);
 
       try {
         saveInfractions();
       } catch (error) {
+        infractions = infractions.filter(entry => entry.id !== newRecord.id);
         console.error(
           "Forum link save failed:",
           error
@@ -699,8 +730,8 @@ async function handleStaffCommand(interaction) {
 
         await replyPanel(
           interaction,
-          "Infraction Posted — Link Save Failed",
-          `[The forum post was created](${post.url}), but its link could not be saved. Check disk access.`,
+          "Forum Posted — Record Save Failed",
+          `[The evidence post was created](${post.url}), but the infraction could not be saved. Check disk access and review that post before retrying.`,
           0xf39c12,
           [
             {
@@ -836,6 +867,8 @@ async function handleStaffCommand(interaction) {
       );
     }
 
+    if (assignedRole.id === "1555720317782065273") throw new Error("Founder cannot be assigned through this bot.");
+
     // Retains the Directors-only restriction above Manager.
     checkRole(
       actor,
@@ -924,7 +957,7 @@ async function handleStaffCommand(interaction) {
     let logNotice = "";
 
     try {
-      const failedChannels = await sendRoleLog(
+      const failedChannels = isPromotion ? await sendRoleLog(
         isPromotion
           ? "Staff Promotion"
           : "Role Assignment",
@@ -933,7 +966,7 @@ async function handleStaffCommand(interaction) {
         assignedRole,
         reason,
         previousRanks
-      );
+      ) : [];
 
       if (failedChannels.length > 0) {
         logNotice =

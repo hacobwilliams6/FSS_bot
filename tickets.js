@@ -11,6 +11,9 @@ const {
   ButtonStyle,
   AttachmentBuilder,
   SlashCommandBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
 } = require("discord.js");
 
 const staffConfig = require("./config.json");
@@ -30,17 +33,12 @@ const settings = {
   ],
 
   departments: {
-    "1556240000708780132": {
-      name: "Ticket Category 1",
-      staffRoleIds: ["1556149339577909359"],
-    },
+    "1556240000708780132": {name: "General Support", key: "general", staffRoleIds: ["1556149339577909359"]},
+    "1557450469033508874": {name: "Department Issues", key: "department", staffRoleIds: ["1556149339577909359"]},
+    "1556387598010949742": {name: "Administrative", key: "administrative", staffRoleIds: ["1556149339577909359"]},
     "1556388052065058927": {
-      name: "Ticket Category 2",
-      staffRoleIds: ["1556149339577909359"],
-    },
-    "1556387598010949742": {
-      name: "Ticket Category 3",
-      staffRoleIds: ["1556149339577909359"],
+      name: "Staff Reports", key: "reports", logsChannelId: "1557493101969416294",
+      staffRoleIds: ["1556353609459966052", "1556353659502333982", "1556354058476851305", "1556511188920176771", "1556354143197860051"]
     },
   },
 };
@@ -112,6 +110,8 @@ function controls() {
       .setLabel("Claim")
       .setStyle(ButtonStyle.Primary),
 
+    new ButtonBuilder().setCustomId("fss_ticket:release").setLabel("Release").setStyle(ButtonStyle.Secondary),
+
     new ButtonBuilder()
       .setCustomId("fss_ticket:closerequest")
       .setLabel("Request Close")
@@ -143,9 +143,9 @@ async function announce(channel, title, description) {
   });
 }
 
-async function log(guild, title, description, files = []) {
+async function log(guild, title, description, files = [], ticket = {}) {
   const channel = await guild.channels.fetch(
-    settings.logsChannelId
+    ticket.logsChannelId || settings.logsChannelId
   );
 
   if (
@@ -320,6 +320,9 @@ const command = new SlashCommandBuilder()
       .setDescription("Claim this ticket")
   )
 
+  .addSubcommand(sub => sub.setName("release").setDescription("Release your claimed ticket"))
+  .addSubcommand(sub => sub.setName("greet").setDescription("Introduce yourself to the ticket opener").addStringOption(o => o.setName("message").setDescription("Optional brief welcome message").setMaxLength(500)))
+
   .addSubcommand((sub) =>
     sub
       .setName("rename")
@@ -417,7 +420,27 @@ async function handle(interaction) {
     interaction.isButton() &&
     interaction.customId.startsWith("fss_ticket:");
 
-  if (!slash && !button) return false;
+  const modal = interaction.isModalSubmit() && interaction.customId.startsWith("fss_ticket:submit:");
+  if (!slash && !button && !modal) return false;
+
+  if (button && (interaction.customId === "fss_ticket:open" || interaction.customId.startsWith("fss_ticket:open:"))) {
+    if (interaction.guildId !== staffConfig.guildId || interaction.channelId !== settings.panelChannelId) {
+      await interaction.reply({content: "Use the official ticket panel.", flags: MessageFlags.Ephemeral});
+      return true;
+    }
+    const key = interaction.customId.split(":")[2] || "general";
+    const department = Object.values(settings.departments).find(d => d.key === key);
+    if (!department) {
+      await interaction.reply({content: "Unknown ticket type.", flags: MessageFlags.Ephemeral});
+      return true;
+    }
+    const form = new ModalBuilder().setCustomId(`fss_ticket:submit:${key}`).setTitle(department.name);
+    form.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder()
+      .setCustomId("problem").setLabel("Describe your problem")
+      .setStyle(TextInputStyle.Paragraph).setRequired(true).setMinLength(10).setMaxLength(3000)));
+    await interaction.showModal(form);
+    return true;
+  }
 
   await interaction.deferReply({
     flags: MessageFlags.Ephemeral,
@@ -432,7 +455,7 @@ async function handle(interaction) {
       );
     }
 
-    const action = slash
+    const action = modal ? "open" : slash
       ? interaction.options.getSubcommand()
       : interaction.customId.split(":")[1];
 
@@ -483,19 +506,15 @@ async function handle(interaction) {
           panel(
             "Support Tickets",
             "Need assistance from Florida State Roleplay staff? " +
-            "Use the button below to open a private ticket.\n\n" +
+            "Choose a ticket type below, then describe your problem in the form.\n\n" +
             "Describe your issue clearly and provide any relevant evidence. " +
             "Please open only one ticket at a time."
           ),
         ],
-        components: [
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setCustomId("fss_ticket:open")
-              .setLabel("Open Ticket")
-              .setStyle(ButtonStyle.Primary)
-          ),
-        ],
+        components: [new ActionRowBuilder().addComponents(
+          ...Object.values(settings.departments).map(d => new ButtonBuilder()
+            .setCustomId(`fss_ticket:open:${d.key}`).setLabel(d.name).setStyle(ButtonStyle.Primary))
+        )],
         allowedMentions: noMentions,
       });
 
@@ -538,11 +557,22 @@ async function handle(interaction) {
         save();
       }
 
+      const selected = Object.entries(settings.departments).find(([, d]) => d.key === interaction.customId.split(":")[2]);
+      if (!modal || !selected) throw new Error("Use the ticket form to describe your issue.");
+      const [categoryId, department] = selected;
+      const problem = interaction.fields.getTextInputValue("problem").trim();
+      if (problem.length < 10) throw new Error("Please describe your problem in at least 10 characters.");
+      const category = await guild.channels.fetch(categoryId);
+      if (category?.type !== ChannelType.GuildCategory) throw new Error("The ticket category is unavailable.");
       const ticket = {
         ownerId: member.id,
         claimedBy: null,
         participants: [],
-        staffRoleIds: [...settings.supportRoleIds],
+        staffRoleIds: [...department.staffRoleIds],
+        type: department.key,
+        categoryId,
+        problem,
+        logsChannelId: department.logsChannelId || settings.logsChannelId,
         createdAt: new Date().toISOString(),
         closeRequestId: null,
         higherUpRequestedAt: 0,
@@ -555,7 +585,8 @@ async function handle(interaction) {
           .slice(0, 35) || "member";
 
       const channel = await guild.channels.create({
-        name: `ticket-${name}`,
+        name: `${department.key}-${name}`,
+        parent: categoryId,
         type: ChannelType.GuildText,
         permissionOverwrites: overwrites(guild, ticket),
         reason: `Support ticket opened by ${member.id}`,
@@ -569,21 +600,19 @@ async function handle(interaction) {
         await channel.send({
           content:
             `<@${member.id}> ` +
-            settings.supportRoleIds
+            ticket.staffRoleIds
               .map((id) => `<@&${id}>`)
               .join(" "),
           embeds: [
             panel(
-              "Support Ticket",
-              "Please explain what you need help with.\n\n" +
-              "A support team member will assist you shortly. " +
-              "Staff can claim this ticket using the button below."
+              department.name,
+              `**Opened by:** <@${member.id}>\n\n**Problem:**\n${problem}`
             ),
           ],
           components: [controls()],
           allowedMentions: {
             users: [member.id],
-            roles: settings.supportRoleIds,
+            roles: ticket.staffRoleIds,
           },
         });
       } catch (error) {
@@ -602,7 +631,8 @@ async function handle(interaction) {
       await log(
         guild,
         "Ticket Opened",
-        `Opened by <@${member.id}>.\nChannel: <#${channel.id}>`
+        `Opened by <@${member.id}>.\nType: ${department.name}\nChannel: <#${channel.id}>`,
+        [], ticket
       ).catch(() => {});
 
       await reply(
@@ -614,7 +644,7 @@ async function handle(interaction) {
       return true;
     }
 
-    const ticket = tickets[interaction.channelId];
+    let ticket = tickets[interaction.channelId];
 
     if (!ticket) {
       throw new Error(
@@ -623,9 +653,41 @@ async function handle(interaction) {
     }
 
     const channel = interaction.channel;
+    // Upgrade older tickets already inside the Staff Reports category.
+    if (channel.parentId === "1556388052065058927" && ticket.logsChannelId !== "1557493101969416294") {
+      const department = settings.departments[channel.parentId];
+      const updated = {...ticket, type: "reports", categoryId: channel.parentId,
+        staffRoleIds: [...department.staffRoleIds], logsChannelId: department.logsChannelId};
+      if (updated.claimedBy) {
+        let claimant;
+        try { claimant = await guild.members.fetch(updated.claimedBy); }
+        catch (error) { if (error.code !== 10007) throw error; }
+        if (!claimant || !canSupport(claimant, updated)) updated.claimedBy = null;
+      }
+      await channel.permissionOverwrites.set(overwrites(guild, updated));
+      tickets[channel.id] = updated;
+      save();
+      ticket = updated;
+    }
     const management = isManagement(member);
     const support = canSupport(member, ticket);
     const claimed = ticket.claimedBy === member.id;
+
+    if (action === "release") {
+      if (!ticket.claimedBy) throw new Error("This ticket is already unclaimed.");
+      if (!claimed && !management) throw new Error("Only the claimant or MGT can release this ticket.");
+      const updated = {...ticket, claimedBy: null};
+      await channel.permissionOverwrites.set(overwrites(guild, updated));
+      tickets[channel.id] = updated;
+      try { save(); } catch (error) {
+        tickets[channel.id] = ticket;
+        await channel.permissionOverwrites.set(overwrites(guild, ticket)).catch(() => {});
+        throw error;
+      }
+      await announce(channel, "Ticket Released", `<@${member.id}> released this ticket. It is available to claim.`);
+      await reply(interaction, "Ticket Released", "The ticket is now unclaimed.");
+      return true;
+    }
 
     if (action === "claim") {
       if (!support) {
@@ -736,6 +798,17 @@ async function handle(interaction) {
       }
     }
 
+    if (action === "greet") {
+      if (!claimed) throw new Error("Only the person who claimed this ticket can greet the opener.");
+      const message = interaction.options.getString("message") ||
+        "Thank you for contacting us. I have claimed your ticket and will help you with your issue. Please share any additional details or evidence you have.";
+      await channel.send({content: `<@${ticket.ownerId}>`,
+        embeds: [panel("Welcome", `Hello! I'm **${member.displayName}**, and I'll be handling your ticket.\n\n${message}`).setThumbnail(member.user.displayAvatarURL())],
+        allowedMentions: {users: [ticket.ownerId], roles: []}});
+      await reply(interaction, "Greeting Sent", "Your introduction was sent to the ticket opener.");
+      return true;
+    }
+
     if (action === "rename") {
       const name = interaction.options
         .getString("name", true)
@@ -777,11 +850,24 @@ async function handle(interaction) {
         );
       }
 
-      // Keep claimedBy exactly as it is.
+      if ((ticket.logsChannelId === "1557493101969416294" || department.key === "reports") && !management) {
+        throw new Error("MGT must approve transfers into or out of Staff Reports.");
+      }
+      // Keep the claim unless its holder is unauthorized for the destination.
       const updated = {
         ...ticket,
         staffRoleIds: [...department.staffRoleIds],
+        categoryId: category.id,
+        type: department.key,
+        logsChannelId: ticket.logsChannelId === "1557493101969416294"
+          ? ticket.logsChannelId : department.logsChannelId || settings.logsChannelId,
       };
+      if (updated.claimedBy) {
+        let claimant;
+        try { claimant = await guild.members.fetch(updated.claimedBy); }
+        catch (error) { if (error.code !== 10007) throw error; }
+        if (!claimant || !canSupport(claimant, updated)) updated.claimedBy = null;
+      }
 
       const previousParent = channel.parentId;
 
@@ -1086,14 +1172,14 @@ async function handle(interaction) {
         }\n` +
         `Action by: <@${member.id}>\n` +
         `Reason: ${reason}`,
-        [attachment]
+        [attachment], ticket
       );
 
       if (!closing) {
         await reply(
           interaction,
           "Transcript Saved",
-          `The transcript was saved in <#${settings.logsChannelId}>.`
+          `The transcript was saved in <#${ticket.logsChannelId || settings.logsChannelId}>.`
         );
 
         return true;

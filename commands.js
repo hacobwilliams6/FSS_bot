@@ -16,7 +16,7 @@ const reasonOption = (option) =>
 const commands = [
   new SlashCommandBuilder()
     .setName("infraction")
-    .setDescription("Log a staff infraction")
+    .setDescription("Log a staff infraction with required proof")
     .addUserOption(memberOption)
     .addStringOption((option) =>
       option
@@ -33,7 +33,8 @@ const commands = [
           { name: "Other", value: "Other" }
         )
     )
-    .addStringOption(reasonOption),
+    .addStringOption(reasonOption)
+    .addAttachmentOption(option => option.setName("proof").setDescription("Required screenshot or video clip").setRequired(true)),
 
   new SlashCommandBuilder()
     .setName("infractions")
