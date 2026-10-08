@@ -29,7 +29,7 @@ const client = new Client({
 
 // Preserve nickname support when the existing module is installed.
 if (fs.existsSync(path.join(__dirname, "nicknames.js"))) {
-  require("./nicknames")(client);
+  
 }
 
 const allowedMentions = { parse: [] };
