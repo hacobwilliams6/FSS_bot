@@ -27,7 +27,6 @@ const client = new Client({
   ],
 });
 
-// Preserve nickname support when the existing module is installed.
 if (fs.existsSync(path.join(__dirname, "nicknames.js"))) {
   require("./nicknames")(client);
 }
@@ -147,9 +146,66 @@ function infractionEmbed(record) {
   }
 
   if (record.proofUrl) {
-    embed.addFields({name: "Evidence", value: `[View screenshot or clip](${record.proofUrl})`});
+    embed.addFields({
+      name: "Evidence",
+      value: `[View screenshot or clip](${record.proofUrl})`,
+    });
   }
+
   return embed;
+}
+
+async function syncInfractionLog(guild, record) {
+  const channelId =
+    record.logChannelId || config.infractionLogChannelId;
+
+  const channel = await guild.channels.fetch(channelId);
+
+  if (
+    !channel?.isTextBased() ||
+    typeof channel.send !== "function"
+  ) {
+    throw new Error(
+      "The infraction log channel cannot receive messages."
+    );
+  }
+
+  const embed = infractionEmbed(record);
+
+  if (record.threadId) {
+    embed.addFields({
+      name: "Forum Post",
+      value:
+        `[View forum post](https://discord.com/channels/` +
+        `${guild.id}/${record.threadId})`,
+    });
+  }
+
+  const payload = {
+    embeds: [embed],
+    allowedMentions,
+  };
+
+  if (record.logMessageId) {
+    const message = await channel.messages.fetch(
+      record.logMessageId
+    );
+
+    if (message.author.id !== client.user.id) {
+      throw new Error(
+        "The saved infraction log message is not owned by this bot."
+      );
+    }
+
+    await message.edit(payload);
+  } else {
+    const message = await channel.send(payload);
+
+    record.logChannelId = channel.id;
+    record.logMessageId = message.id;
+
+    saveInfractions();
+  }
 }
 
 function checkStaffTarget(actor, target, guild) {
@@ -175,7 +231,6 @@ function checkStaffTarget(actor, target, guild) {
   }
 }
 
-// Returns failed channel IDs without undoing a completed role change.
 async function sendRoleLog(
   title,
   actor,
@@ -211,13 +266,10 @@ async function sendRoleLog(
     });
   }
 
-  // Promotion and giverole logs.
-  const channelIds = ["1555987533278482463"];
-
-  // Promotions also appear in this channel.
-  if (title === "Staff Promotion") {
-    channelIds.push("1555984503288369293");
-  }
+  const channelIds = [
+    "1555987533278482463",
+    "1555984503288369293",
+  ];
 
   const failedChannels = [];
 
@@ -282,6 +334,7 @@ async function handleStaffCommand(interaction) {
       ],
       allowedMentions,
     });
+
     return;
   }
 
@@ -296,6 +349,7 @@ async function handleStaffCommand(interaction) {
       ],
       allowedMentions,
     });
+
     return;
   }
 
@@ -382,6 +436,7 @@ async function handleStaffCommand(interaction) {
             ? `No records on page ${page}. There are ${totalPages} pages.`
             : `<@${memberId}> has no recorded infractions.`
         );
+
         return;
       }
 
@@ -558,6 +613,18 @@ async function handleStaffCommand(interaction) {
           "\n\nThis record has no saved forum post link.";
       }
 
+      try {
+        await syncInfractionLog(guild, record);
+      } catch (error) {
+        console.error(
+          "Infraction channel revocation update failed:",
+          error
+        );
+
+        forumNotice +=
+          "\n\nThe record was revoked, but the text-channel log could not be updated. Check bot permissions and logs.";
+      }
+
       await replyPanel(
         interaction,
         "Infraction Revoked",
@@ -593,19 +660,64 @@ async function handleStaffCommand(interaction) {
 
     if (interaction.commandName === "infraction") {
       checkStaffTarget(actor, target, guild);
-      const proof = interaction.options.getAttachment("proof");
-      if (!proof) throw new Error("A screenshot or clip is required before issuing an infraction.");
-      if (!/^(image|video)\//.test(proof.contentType || "")) {
-        throw new Error("Proof must be an image or video attachment.");
-      }
-      const maxBytes = Math.min(interaction.attachmentSizeLimit || 10 * 1024 * 1024, 25 * 1024 * 1024);
-      if (proof.size > maxBytes) throw new Error("Proof is too large. Upload a smaller screenshot or clip.");
-      const response = await fetch(proof.url, {signal: AbortSignal.timeout(30000)});
-      if (!response.ok) throw new Error("Could not download the proof. No infraction was issued.");
-      const proofBytes = Buffer.from(await response.arrayBuffer());
-      if (proofBytes.length > maxBytes) throw new Error("Proof exceeds the upload limit.");
-      const proofName = "evidence" + (path.extname(proof.name || "") || ".bin").replace(/[^a-zA-Z0-9.]/g, "");
 
+      const proof = interaction.options.getAttachment(
+        "proof"
+      );
+
+      if (!proof) {
+        throw new Error(
+          "A screenshot or clip is required before issuing an infraction."
+        );
+      }
+
+      if (
+        !/^(image|video)\//.test(
+          proof.contentType || ""
+        )
+      ) {
+        throw new Error(
+          "Proof must be an image or video attachment."
+        );
+      }
+
+      const maxBytes = Math.min(
+        interaction.attachmentSizeLimit ||
+          10 * 1024 * 1024,
+        25 * 1024 * 1024
+      );
+
+      if (proof.size > maxBytes) {
+        throw new Error(
+          "Proof is too large. Upload a smaller screenshot or clip."
+        );
+      }
+
+      const response = await fetch(proof.url, {
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          "Could not download the proof. No infraction was issued."
+        );
+      }
+
+      const proofBytes = Buffer.from(
+        await response.arrayBuffer()
+      );
+
+      if (proofBytes.length > maxBytes) {
+        throw new Error(
+          "Proof exceeds the upload limit."
+        );
+      }
+
+      const proofName =
+        "evidence" +
+        (
+          path.extname(proof.name || "") || ".bin"
+        ).replace(/[^a-zA-Z0-9.]/g, "");
 
       const staffRoleIds = [
         ...config.rankRoleIds,
@@ -683,7 +795,12 @@ async function handleStaffCommand(interaction) {
           appliedTags: tagIds,
           message: {
             embeds: [infractionEmbed(newRecord)],
-            files: [{attachment: proofBytes, name: proofName}],
+            files: [
+              {
+                attachment: proofBytes,
+                name: proofName,
+              },
+            ],
             allowedMentions,
           },
         });
@@ -707,22 +824,45 @@ async function handleStaffCommand(interaction) {
       }
 
       newRecord.threadId = post.id;
+
       try {
-        const starter = await post.fetchStarterMessage();
-        const uploaded = starter?.attachments.first();
-        if (!uploaded) throw new Error("Evidence attachment missing from forum post.");
+        const starter =
+          await post.fetchStarterMessage();
+
+        const uploaded =
+          starter?.attachments.first();
+
+        if (!uploaded) {
+          throw new Error(
+            "Evidence attachment missing from forum post."
+          );
+        }
+
         newRecord.proofUrl = uploaded.url;
-        await starter.edit({embeds: [infractionEmbed(newRecord)], allowedMentions});
+
+        await starter.edit({
+          embeds: [infractionEmbed(newRecord)],
+          allowedMentions,
+        });
       } catch (error) {
-        await post.delete("Incomplete evidence post").catch(() => {});
-        throw new Error("Could not confirm the evidence post. No infraction was saved. Check the forum for an incomplete post before retrying.");
+        await post.delete(
+          "Incomplete evidence post"
+        ).catch(() => {});
+
+        throw new Error(
+          "Could not confirm the evidence post. No infraction was saved. Check the forum for an incomplete post before retrying."
+        );
       }
+
       infractions.push(newRecord);
 
       try {
         saveInfractions();
       } catch (error) {
-        infractions = infractions.filter(entry => entry.id !== newRecord.id);
+        infractions = infractions.filter(
+          (entry) => entry.id !== newRecord.id
+        );
+
         console.error(
           "Forum link save failed:",
           error
@@ -744,11 +884,25 @@ async function handleStaffCommand(interaction) {
         return;
       }
 
+      let channelNotice = "";
+
+      try {
+        await syncInfractionLog(guild, newRecord);
+      } catch (error) {
+        console.error(
+          "Infraction text-channel log failed:",
+          error
+        );
+
+        channelNotice =
+          "\n\nThe infraction and proof were saved in the forum, but the text-channel log or its saved message link failed. Check bot permissions and logs; do not issue the infraction again.";
+      }
+
       await replyPanel(
         interaction,
         "Infraction Logged",
-        reason,
-        0xe74c3c,
+        reason + channelNotice,
+        channelNotice ? 0xf39c12 : 0xe74c3c,
         [
           {
             name: "Staff Member",
@@ -776,7 +930,6 @@ async function handleStaffCommand(interaction) {
       return;
     }
 
-    // Promotions and role assignments.
     await guild.roles.fetch();
 
     const bot = await guild.members.fetchMe();
@@ -833,9 +986,8 @@ async function handleStaffCommand(interaction) {
         );
       }
 
-      const selectedIndex = config.rankRoleIds.indexOf(
-        selectedRank.id
-      );
+      const selectedIndex =
+        config.rankRoleIds.indexOf(selectedRank.id);
 
       if (selectedIndex === -1) {
         throw new Error(
@@ -851,7 +1003,6 @@ async function handleStaffCommand(interaction) {
 
       assignedRole = ranks[selectedIndex];
 
-      // Group roles such as Manager are not removed.
       previousRanks = ranks.filter((role) =>
         target.roles.cache.has(role.id)
       );
@@ -867,9 +1018,12 @@ async function handleStaffCommand(interaction) {
       );
     }
 
-    if (assignedRole.id === "1555720317782065273") throw new Error("Founder cannot be assigned through this bot.");
+    if (assignedRole.id === "1555720317782065273") {
+      throw new Error(
+        "Founder cannot be assigned through this bot."
+      );
+    }
 
-    // Retains the Directors-only restriction above Manager.
     checkRole(
       actor,
       target,
@@ -911,13 +1065,11 @@ async function handleStaffCommand(interaction) {
       `${interaction.user.tag} (${actor.id}): ${reason}`
     ).slice(0, 512);
 
-    // Add the selected role first.
     await target.roles.add(
       assignedRole,
       auditReason
     );
 
-    // Remove previous configured staff ranks.
     if (previousRanks.length > 0) {
       try {
         for (const rank of previousRanks) {
@@ -957,16 +1109,16 @@ async function handleStaffCommand(interaction) {
     let logNotice = "";
 
     try {
-      const failedChannels = isPromotion ? await sendRoleLog(
-        isPromotion
-          ? "Staff Promotion"
-          : "Role Assignment",
-        actor,
-        target,
-        assignedRole,
-        reason,
-        previousRanks
-      ) : [];
+      const failedChannels = isPromotion
+        ? await sendRoleLog(
+            "Staff Promotion",
+            actor,
+            target,
+            assignedRole,
+            reason,
+            previousRanks
+          )
+        : [];
 
       if (failedChannels.length > 0) {
         logNotice =
@@ -1038,7 +1190,6 @@ async function handleStaffCommand(interaction) {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
-    // Ticket commands and buttons must run first.
     if (await ticketSystem.handle(interaction)) {
       return;
     }
@@ -1063,9 +1214,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
     };
 
     if (interaction.deferred || interaction.replied) {
-      await interaction.editReply(response).catch(() => {});
+      await interaction.editReply(
+        response
+      ).catch(() => {});
     } else if (interaction.isRepliable()) {
-      await interaction.reply(response).catch(() => {});
+      await interaction.reply(
+        response
+      ).catch(() => {});
     }
   }
 });
