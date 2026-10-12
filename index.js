@@ -145,6 +145,30 @@ function infractionEmbed(record) {
     );
   }
 
+  if (
+    record.type === "Rank Blacklist" &&
+    record.blacklistedRoleId
+  ) {
+    embed.addFields({
+      name: "Blacklisted Rank",
+      value: `<@&${record.blacklistedRoleId}>`,
+    });
+  }
+
+  if (
+    record.type === "Rank Blacklist" ||
+    record.type === "Rank Lock"
+  ) {
+    embed.addFields({
+      name: "Rank Restriction",
+      value: revoked
+        ? "This restriction has been revoked. Other active restrictions still apply."
+        : record.type === "Rank Blacklist"
+          ? "The selected rank cannot be assigned through this bot until this record is revoked. Current roles are unchanged."
+          : "Staff rank changes through this bot are blocked until this record is revoked.",
+    });
+  }
+
   if (record.proofUrl) {
     embed.addFields({
       name: "Evidence",
@@ -205,6 +229,38 @@ async function syncInfractionLog(guild, record) {
     record.logMessageId = message.id;
 
     saveInfractions();
+  }
+}
+
+function checkRankRestrictions(memberId, roleId) {
+  const active = infractions.filter(
+    (record) =>
+      record.memberId === memberId &&
+      !record.revoked
+  );
+
+  const blacklist = active.find(
+    (record) =>
+      record.type === "Rank Blacklist" &&
+      record.blacklistedRoleId === roleId
+  );
+
+  if (blacklist) {
+    throw new Error(
+      `This member is blacklisted from that rank. Revoke infraction ${blacklist.id} before assigning it.`
+    );
+  }
+
+  if (config.rankRoleIds.includes(roleId)) {
+    const lock = active.find(
+      (record) => record.type === "Rank Lock"
+    );
+
+    if (lock) {
+      throw new Error(
+        `This member's staff rank is locked. Revoke infraction ${lock.id} before changing it.`
+      );
+    }
   }
 }
 
@@ -661,6 +717,47 @@ async function handleStaffCommand(interaction) {
     if (interaction.commandName === "infraction") {
       checkStaffTarget(actor, target, guild);
 
+      const infractionType =
+        interaction.options.getString("type", true);
+
+      const restrictedRank =
+        interaction.options.getRole("rank");
+
+      const validTypes = [
+        "Warning",
+        "Strike",
+        "Suspension",
+        "Other",
+        "Rank Blacklist",
+        "Rank Lock",
+      ];
+
+      if (!validTypes.includes(infractionType)) {
+        throw new Error(
+          "Invalid infraction type. Register the updated commands."
+        );
+      }
+
+      if (infractionType === "Rank Blacklist") {
+        if (!restrictedRank) {
+          throw new Error(
+            "Choose the rank to blacklist using the rank option."
+          );
+        }
+
+        if (
+          !config.rankRoleIds.includes(restrictedRank.id)
+        ) {
+          throw new Error(
+            "The blacklisted rank must be a configured staff rank."
+          );
+        }
+      } else if (restrictedRank) {
+        throw new Error(
+          "The rank option is only used for Rank Blacklist."
+        );
+      }
+
       const proof = interaction.options.getAttachment(
         "proof"
       );
@@ -771,10 +868,11 @@ async function handleStaffCommand(interaction) {
         id: randomUUID(),
         memberId,
         issuerId: actor.id,
-        type: interaction.options.getString(
-          "type",
-          true
-        ),
+        type: infractionType,
+        blacklistedRoleId:
+          infractionType === "Rank Blacklist"
+            ? restrictedRank.id
+            : null,
         reason,
         date: new Date().toISOString(),
         threadId: null,
@@ -1023,6 +1121,9 @@ async function handleStaffCommand(interaction) {
         "Founder cannot be assigned through this bot."
       );
     }
+
+    // Applies to both role commands, including commands run by owners.
+    checkRankRestrictions(memberId, assignedRole.id);
 
     checkRole(
       actor,

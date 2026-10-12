@@ -30,11 +30,31 @@ const commands = [
             name: "Suspension record",
             value: "Suspension",
           },
-          { name: "Other", value: "Other" }
+          { name: "Other", value: "Other" },
+          {
+            name: "Rank Blacklist",
+            value: "Rank Blacklist",
+          },
+          {
+            name: "Rank Lock",
+            value: "Rank Lock",
+          }
         )
     )
     .addStringOption(reasonOption)
-    .addAttachmentOption(option => option.setName("proof").setDescription("Required screenshot or video clip").setRequired(true)),
+    .addAttachmentOption((option) =>
+      option
+        .setName("proof")
+        .setDescription("Required screenshot or video clip")
+        .setRequired(true)
+    )
+    .addRoleOption((option) =>
+      option
+        .setName("rank")
+        .setDescription(
+          "Required for Rank Blacklist: the staff rank to block"
+        )
+    ),
 
   new SlashCommandBuilder()
     .setName("infractions")
@@ -49,7 +69,7 @@ const commands = [
 
   new SlashCommandBuilder()
     .setName("revokeinfraction")
-    .setDescription("Revoke an infraction and update its forum post")
+    .setDescription("Revoke an infraction and update its logs")
     .addStringOption((option) =>
       option
         .setName("record_id")
@@ -58,7 +78,7 @@ const commands = [
     )
     .addStringOption(reasonOption),
 
-    new SlashCommandBuilder()
+  new SlashCommandBuilder()
     .setName("promote")
     .setDescription("Promote a staff member to a selected higher rank")
     .addUserOption(memberOption)
