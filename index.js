@@ -1343,3 +1343,9 @@ client.login(process.env.DISCORD_TOKEN).catch((error) => {
 
   process.exitCode = 1;
 });
+
+module.exports = {
+  client,
+  handleStaffCommand,
+  getInfractions: () => infractions,
+};

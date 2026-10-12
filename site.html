@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Florida State Roleplay</title>
+
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #071321;
+  --card: #102338;
+  --line: #27415b;
+  --text: #f1f6fb;
+  --muted: #aebed0;
+  --blue: #40baff;
+  --orange: #ffbd64;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, sans-serif;
+}
+
+a { color: var(--blue); }
+
+header {
+  border-bottom: 1px solid var(--line);
+  background: #091929;
+}
+
+nav {
+  max-width: 1120px;
+  margin: auto;
+  padding: 18px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+.brand {
+  color: white;
+  text-decoration: none;
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+
+.links {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+main {
+  max-width: 1120px;
+  margin: auto;
+  padding: 36px 24px;
+}
+
+h1, h2, h3 { line-height: 1.15; }
+
+h1 {
+  font-size: clamp(38px, 6vw, 68px);
+  margin: 18px 0;
+}
+
+h2 { font-size: 30px; }
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  align-items: center;
+  gap: 40px;
+  min-height: 540px;
+}
+
+.hero img {
+  width: 100%;
+  max-height: 450px;
+  object-fit: contain;
+}
+
+.eyebrow {
+  color: var(--orange);
+  text-transform: uppercase;
+  letter-spacing: .2em;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.muted { color: var(--muted); }
+
+.hero p {
+  max-width: 570px;
+  font-size: 19px;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 28px;
+}
+
+.button, button {
+  display: inline-block;
+  padding: 11px 17px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  color: white;
+  background: #17324c;
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--blue);
+  color: #062036;
+  border: 0;
+  font-weight: 750;
+}
+
+.danger { border-color: #d97171; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.card {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.card h3 { margin-top: 0; }
+
+.section { padding: 24px 0 50px; }
+
+footer {
+  border-top: 1px solid var(--line);
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  margin: 14px 0 6px;
+}
+
+input, select, textarea {
+  width: 100%;
+  background: #081a2b;
+  color: white;
+  border: 1px solid #385775;
+  border-radius: 7px;
+  padding: 11px;
+  font: inherit;
+}
+
+textarea { min-height: 100px; }
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.wide { grid-column: 1 / -1; }
+
+.record {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.record p { white-space: pre-wrap; }
+
+.tabs {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 24px 0;
+}
+
+.result {
+  padding: 20px;
+  border: 1px solid var(--blue);
+  border-radius: 8px;
+  margin: 20px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+[hidden] { display: none !important; }
+
+button:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ticket-actions button {
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+.note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 750px) {
+  .hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .hero img { max-height: 290px; }
+
+  .grid, .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  nav { align-items: flex-start; }
+
+  .links {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .wide { grid-column: auto; }
+
+  main { padding: 24px 18px; }
+}
+</style>
+</head>
+
+<body>
+<header>
+  <nav>
+    <a class="brand" href="/">FLORIDA STATE ROLEPLAY</a>
+
+    <div class="links">
+      <a href="/#community">Community</a>
+      <a href="/#applications">Applications</a>
+      <a class="button" href="/dashboard">Staff dashboard</a>
+    </div>
+  </nav>
+</header>
+
+<main id="public">
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Your next chapter starts here</div>
+      <h1>Welcome to<br>Florida State Roleplay.</h1>
+
+      <p class="muted">
+        Join our community, meet the team, and take part in
+        roleplay across the Sunshine State.
+      </p>
+
+      <div class="actions">
+        <a
+          class="button primary"
+          href="https://discord.gg/YYWytVKXW"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Join our Discord</a>
+
+        <a class="button" href="#applications">Get involved</a>
+      </div>
+    </div>
+
+    <img
+      id="logo"
+      src="/logo.png"
+      alt="Florida State Roleplay emblem"
+    >
+  </section>
+
+  <section class="section" id="community">
+    <div class="eyebrow">The community</div>
+    <h2>A place to build your story.</h2>
+
+    <div class="grid">
+      <article class="card">
+        <h3>Join the conversation</h3>
+        <p class="muted">
+          Find announcements, community discussions, and
+          roleplay information in our Discord server.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Make a difference</h3>
+        <p class="muted">
+          Help support the community by applying to join
+          our staff team.
+        </p>
+      </article>
+
+      <article class="card">
+        <h3>Need assistance?</h3>
+        <p class="muted">
+          Open a ticket in Discord for general support,
+          department issues, administrative questions,
+          or staff reports.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="applications">
+    <div class="eyebrow">Applications and appeals</div>
+    <h2>Take the next step.</h2>
+
+    <div class="grid">
+      <article class="card">
+        <h3>Staff Application</h3>
+
+        <p class="muted">
+          Interested in helping the community? Tell us
+          about yourself and why you want to join the team.
+        </p>
+
+        <a
+          class="button primary"
+          href="https://melon.ly/form/7512006142319398912"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Apply for staff</a>
+      </article>
+
+      <article class="card">
+        <h3>Ban Appeal</h3>
+
+        <p class="muted">
+          Request a review of your ban. Include the details
+          needed for the team to review your appeal.
+        </p>
+
+        <a
+          class="button"
+          href="https://melon.ly/form/7512561729323143168"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Submit an appeal</a>
+      </article>
+
+      <article class="card">
+        <h3>Staff Dashboard</h3>
+
+        <p class="muted">
+          Sign in with Discord to access the tools
+          available to your current staff roles.
+        </p>
+
+        <a class="button" href="/auth/discord">
+          Sign in with Discord
+        </a>
+      </article>
+    </div>
+  </section>
+</main>
+
+<main id="dashboard" hidden>
+  <div class="eyebrow">Staff workspace</div>
+  <h1 style="font-size:42px">Staff dashboard</h1>
+
+  <div id="loginStatus" class="status">
+    Checking your Discord login…
+  </div>
+
+  <div id="tools" hidden>
+    <div class="tabs">
+      <button data-tab="staffPanel">Staff & infractions</button>
+      <button data-tab="ticketsPanel">Tickets</button>
+      <button id="logout">Sign out</button>
+    </div>
+
+    <div id="result" class="result" hidden role="status"></div>
+
+    <section id="staffPanel" class="dashboard-grid">
+      <article class="card wide">
+        <h2>Find a staff member</h2>
+
+        <form id="lookup">
+          <label for="lookupId">Discord user ID</label>
+
+          <input
+            id="lookupId"
+            required
+            pattern="[0-9]{17,20}"
+            placeholder="Right-click a member → Copy User ID"
+          >
+
+          <div class="actions">
+            <button class="primary">Find member</button>
+          </div>
+        </form>
+
+        <div id="profile"></div>
+      </article>
+
+      <article class="card" id="roleCard">
+        <h2>Change a rank</h2>
+
+        <form id="roles">
+          <label>Action</label>
+
+          <select name="command">
+            <option value="promote">Promote</option>
+            <option value="giverole">Give role</option>
+          </select>
+
+          <label>Member ID</label>
+          <input name="member" required pattern="[0-9]{17,20}">
+
+          <label>Staff rank</label>
+          <select name="rank" class="rankOptions"></select>
+
+          <label>Other role ID (Give role only, optional)</label>
+          <input name="role">
+
+          <label>Reason</label>
+          <textarea name="reason" required maxlength="1000"></textarea>
+
+          <div class="actions">
+            <button class="primary">Submit role change</button>
+          </div>
+        </form>
+      </article>
+
+      <article class="card" id="infractionCard">
+        <h2>Issue an infraction</h2>
+
+        <form id="infraction">
+          <label>Member ID</label>
+          <input name="member" required pattern="[0-9]{17,20}">
+
+          <label>Type</label>
+
+          <select name="type">
+            <option>Warning</option>
+            <option>Strike</option>
+            <option>Suspension</option>
+            <option>Other</option>
+            <option>Rank Blacklist</option>
+            <option>Rank Lock</option>
+          </select>
+
+          <label>Blacklisted rank (Rank Blacklist only)</label>
+          <select name="rank" class="rankOptions"></select>
+
+          <label>Reason</label>
+          <textarea name="reason" required maxlength="1000"></textarea>
+
+          <label>Screenshot or clip, under 8 MB</label>
+
+          <input
+            id="proof"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+            required
+          >
+
+          <div class="actions">
+            <button class="danger">Issue infraction</button>
+          </div>
+        </form>
+      </article>
+
+      <article class="card wide" id="revokeCard">
+        <h2>Revoke an infraction</h2>
+
+        <form id="revoke">
+          <label>Complete Record ID</label>
+          <input name="record_id" required>
+
+          <label>Reason</label>
+          <textarea name="reason" required maxlength="1000"></textarea>
+
+          <div class="actions">
+            <button>Revoke record</button>
+          </div>
+        </form>
+      </article>
+    </section>
+
+    <section id="ticketsPanel" hidden>
+      <h2>Tickets you can access</h2>
+      <button id="refreshTickets">Refresh tickets</button>
+
+      <div id="tickets"></div>
+
+      <article class="card" style="margin-top:20px">
+        <h3>Ticket options</h3>
+
+        <p class="note">
+          Fill in the relevant field before choosing
+          an action on a ticket.
+        </p>
+
+        <label>New name</label>
+        <input id="ticketName" maxlength="80">
+
+        <label>Destination</label>
+        <select id="ticketCategory"></select>
+
+        <label>Member ID to add or remove</label>
+        <input id="ticketMember">
+
+        <label>Reason or greeting</label>
+        <textarea id="ticketReason" maxlength="1000"></textarea>
+      </article>
+
+      <div id="messages"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  Florida State Roleplay · Community website
+</footer>
+
+<script nonce="NONCE_VALUE">
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+let csrf = "";
+
+$("logo").addEventListener("error", () => {
+  $("logo").hidden = true;
+});
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+
+  if (text != null) element.textContent = text;
+  if (className) element.className = className;
+
+  return element;
+}
+
+async function api(route, body) {
+  const response = await fetch(route, {
+    method: body ? "POST" : "GET",
+
+    headers: body
+      ? {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf,
+        }
+      : {},
+
+    body: body
+      ? JSON.stringify(body)
+      : undefined,
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed.");
+  }
+
+  return data;
+}
+
+function show(text) {
+  $("result").hidden = false;
+  $("result").textContent = text;
+}
+
+function renderResult(data) {
+  let output = data.content || "";
+
+  for (const embed of data.embeds || []) {
+    output +=
+      "\n" +
+      (embed.title || "") +
+      "\n" +
+      (embed.description || "");
+
+    for (const field of embed.fields || []) {
+      output +=
+        "\n" + field.name + ": " + field.value;
+    }
+  }
+
+  show(output);
+}
+
+async function action(body) {
+  show("Working…");
+
+  document.querySelectorAll("button").forEach(
+    (button) => button.disabled = true
+  );
+
+  try {
+    renderResult(await api("/api/action", body));
+  } catch (error) {
+    show(error.message);
+  } finally {
+    document.querySelectorAll("button").forEach(
+      (button) => button.disabled = false
+    );
+  }
+}
+
+function values(form) {
+  return Object.fromEntries(new FormData(form));
+}
+
+function fileData(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      resolve(String(reader.result).split(",")[1]);
+    };
+
+    reader.onerror = () => {
+      reject(new Error("Could not read file."));
+    };
+
+    reader.readAsDataURL(file);
+  });
+}
+
+function setupForm(id, run) {
+  $(id).addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    try {
+      await run(values(event.target));
+    } catch (error) {
+      show(error.message);
+    }
+  });
+}
+
+function link(url, label) {
+  try {
+    const parsed = new URL(url);
+
+    if (parsed.protocol !== "https:") {
+      return node("span", label);
+    }
+
+    const anchor = node("a", label);
+
+    anchor.href = parsed.href;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+
+    return anchor;
+  } catch {
+    return node("span", label);
+  }
+}
+
+setupForm("lookup", async () => {
+  const profile = await api(
+    "/api/member?id=" +
+    encodeURIComponent($("lookupId").value)
+  );
+
+  const box = $("profile");
+
+  box.replaceChildren(
+    node("h3", profile.name),
+    node(
+      "p",
+      "Ranks: " + (profile.ranks.join(", ") || "None")
+    )
+  );
+
+  for (const record of profile.infractions) {
+    const card = node("div", null, "record");
+
+    card.append(
+      node(
+        "strong",
+        record.type +
+        " · " +
+        (record.revoked ? "Revoked" : "Active")
+      ),
+      node("p", record.reason),
+      node("p", "Record ID: " + record.id)
+    );
+
+    if (record.blacklistedRoleId) {
+      card.append(
+        node(
+          "p",
+          "Blacklisted rank ID: " +
+          record.blacklistedRoleId
+        )
+      );
+    }
+
+    if (record.threadId) {
+      card.append(
+        link(
+          "https://discord.com/channels/" +
+          "1555719197940523071/" +
+          record.threadId,
+          "View forum post"
+        )
+      );
+    }
+
+    box.append(card);
+  }
+});
+
+setupForm("roles", async (form) => {
+  if (form.command === "giverole") {
+    form.role = form.role.trim() || form.rank;
+    delete form.rank;
+  } else {
+    delete form.role;
+  }
+
+  await action(form);
+});
+
+setupForm("infraction", async (form) => {
+  const file = $("proof").files[0];
+
+  if (!file || file.size > 8 * 1024 * 1024) {
+    throw new Error("Choose proof under 8 MB.");
+  }
+
+  form.command = "infraction";
+
+  if (form.type !== "Rank Blacklist") {
+    delete form.rank;
+  }
+
+  form.proof = {
+    type: file.type,
+    base64: await fileData(file),
+  };
+
+  if (confirm("Issue this infraction?")) {
+    await action(form);
+  }
+});
+
+setupForm("revoke", async (form) => {
+  if (confirm("Revoke this infraction?")) {
+    await action({
+      command: "revokeinfraction",
+      ...form,
+    });
+  }
+});
+
+async function loadTickets() {
+  const box = $("tickets");
+  box.textContent = "Loading…";
+
+  try {
+    const tickets = await api("/api/tickets");
+
+    box.replaceChildren();
+
+    if (!tickets.length) {
+      box.append(
+        node("p", "No accessible tickets.")
+      );
+    }
+
+    for (const ticket of tickets) {
+      const card = node("article", null, "card");
+      card.style.marginTop = "16px";
+
+      card.append(
+        node("h3", ticket.name),
+        node(
+          "p",
+          "Opener: " +
+          ticket.ownerId +
+          " · Claimed by: " +
+          (ticket.claimedBy || "Unclaimed")
+        ),
+        node("p", ticket.problem)
+      );
+
+      const controls = node(
+        "div",
+        null,
+        "ticket-actions"
+      );
+
+      const actions = [
+        "claim",
+        "release",
+        "greet",
+        "rename",
+        "move",
+        "higherup",
+        "add",
+        "remove",
+        "closerequest",
+        "transcript",
+        "close",
+      ];
+
+      for (const name of actions) {
+        const button = node("button", name);
+
+        button.onclick = async () => {
+          if (
+            name === "close" &&
+            !confirm(
+              "Save a transcript and permanently close this ticket?"
+            )
+          ) {
+            return;
+          }
+
+          await action({
+            command: "ticket",
+            action: name,
+            channelId: ticket.channelId,
+            name: $("ticketName").value,
+            category: $("ticketCategory").value,
+            member: $("ticketMember").value,
+            reason: $("ticketReason").value,
+            message: $("ticketReason").value,
+          });
+
+          await loadTickets();
+        };
+
+        controls.append(button);
+      }
+
+      const read = node(
+        "button",
+        "View recent messages"
+      );
+
+      read.onclick = async () => {
+        try {
+          const messages = await api(
+            "/api/messages?channel=" +
+            ticket.channelId
+          );
+
+          const panel = $("messages");
+
+          panel.replaceChildren(
+            node(
+              "h2",
+              ticket.name + " · Recent messages"
+            )
+          );
+
+          for (const message of messages) {
+            const row = node("div", null, "record");
+
+            row.append(
+              node("strong", message.author),
+              node("p", message.content)
+            );
+
+            for (const embed of message.embeds || []) {
+              row.append(
+                node("strong", embed.title || ""),
+                node("p", embed.description || "")
+              );
+
+              for (const field of embed.fields || []) {
+                row.append(
+                  node(
+                    "p",
+                    field.name + ": " + field.value
+                  )
+                );
+              }
+            }
+
+            for (const attachment of message.attachments) {
+              row.append(
+                link(
+                  attachment.url,
+                  attachment.name
+                )
+              );
+            }
+
+            panel.append(row);
+          }
+        } catch (error) {
+          show(error.message);
+        }
+      };
+
+      controls.append(read);
+      card.append(controls);
+      box.append(card);
+    }
+  } catch (error) {
+    box.textContent = error.message;
+  }
+}
+
+$("refreshTickets").onclick = loadTickets;
+
+document.querySelectorAll("[data-tab]").forEach(
+  (button) => {
+    button.onclick = () => {
+      for (const id of ["staffPanel", "ticketsPanel"]) {
+        $(id).hidden = id !== button.dataset.tab;
+      }
+
+      if (button.dataset.tab === "ticketsPanel") {
+        loadTickets();
+      }
+    };
+  }
+);
+
+$("logout").onclick = async () => {
+  try {
+    await api("/api/logout", {});
+    location.href = "/";
+  } catch (error) {
+    show(error.message);
+  }
+};
+
+if (location.pathname === "/dashboard") {
+  $("public").hidden = true;
+  $("dashboard").hidden = false;
+
+  api("/api/me")
+    .then((me) => {
+      csrf = me.csrf;
+
+      $("loginStatus").textContent =
+        "Signed in as " + me.user.username;
+
+      $("tools").hidden = false;
+      $("roleCard").hidden = !me.canManage;
+      $("infractionCard").hidden = !me.canInfraction;
+      $("revokeCard").hidden = !me.canInfraction;
+
+      document.querySelectorAll(".rankOptions").forEach(
+        (select) => {
+          for (const rank of me.ranks) {
+            const option = node("option", rank.name);
+            option.value = rank.id;
+            select.append(option);
+          }
+        }
+      );
+
+      for (const department of me.departments) {
+        const option = node(
+          "option",
+          department.name
+        );
+
+        option.value = department.id;
+        $("ticketCategory").append(option);
+      }
+    })
+    .catch((error) => {
+      $("loginStatus").replaceChildren(
+        node("p", error.message)
+      );
+
+      const anchor = node(
+        "a",
+        "Sign in with Discord",
+        "button primary"
+      );
+
+      anchor.href = "/auth/discord";
+      $("loginStatus").append(anchor);
+    });
+}
+</script>
+</body>
+</html>
