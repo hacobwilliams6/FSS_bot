@@ -370,7 +370,11 @@ client.once(Events.ClientReady, (readyClient) => {
   console.log("Promotions post to both configured channels.");
 });
 
+const tempRoles = require("./temproles")(client, { activeActions, checkRankRestrictions });
+
 async function handleStaffCommand(interaction) {
+  if (await tempRoles.handle(interaction)) return;
+
   const supportedCommands = [
     "infraction",
     "infractions",

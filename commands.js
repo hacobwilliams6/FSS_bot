@@ -15,6 +15,21 @@ const reasonOption = (option) =>
 
 const commands = [
   new SlashCommandBuilder()
+    .setName("temprole")
+    .setDescription("Add a role temporarily and remove it when time expires")
+    .addUserOption(memberOption)
+    .addRoleOption(option => option
+      .setName("role")
+      .setDescription("Role to add temporarily")
+      .setRequired(true))
+    .addStringOption(option => option
+      .setName("duration")
+      .setDescription("Duration: 30m, 12h, 3d, 2w, or 1d12h")
+      .setRequired(true)
+      .setMaxLength(32))
+    .addStringOption(reasonOption),
+
+  new SlashCommandBuilder()
     .setName("infraction")
     .setDescription("Log a staff infraction with required proof")
     .addUserOption(memberOption)
