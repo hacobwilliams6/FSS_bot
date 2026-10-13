@@ -286,6 +286,7 @@ async function visibleTicket(
 }
 
 async function perform(guild, member, body) {
+  erlc.activity(member.id);
   const name = body.command;
 
   const names = [
@@ -560,6 +561,9 @@ async function perform(guild, member, body) {
   }
 }
 
+const erlc = require("./erlc")(bot, staffIds);
+if (bot?.client) bot.client.fssERLC = erlc;
+
 const page = fs.readFileSync(
   path.join(__dirname, "site.html"),
   "utf8"
@@ -572,6 +576,20 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const url = new URL(req.url, origin);
+    if (
+      req.method === "GET" &&
+      url.pathname === "/erlc-ui.js"
+    ) {
+      res.writeHead(200, {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "no-store"
+      });
+
+      return fs.createReadStream(
+        path.join(__dirname, "erlc-ui.js")
+      ).pipe(res);
+    }
+
 
     throttle(req.socket.remoteAddress, 180);
 
@@ -824,6 +842,82 @@ const server = http.createServer(async (req, res) => {
 
       const { session, guild, member } =
         await staff(req);
+      if (
+        req.method === "GET" &&
+        url.pathname === "/api/erlc"
+      ) {
+        return json(res, erlc.snapshot());
+      }
+
+      if (
+        req.method === "GET" &&
+        url.pathname === "/api/erlc/links"
+      ) {
+        if (!hasAny(member, config.authorizedRoleIds)) {
+          fail("Only management can view staff links.", 403);
+        }
+
+        return json(res, erlc.links());
+      }
+
+      if (
+        req.method === "GET" &&
+        url.pathname === "/api/erlc/map-image"
+      ) {
+        const image = path.join(
+          __dirname,
+          "erlc-map.png"
+        );
+
+        if (!fs.existsSync(image)) {
+          fail("Save erlc-map.png in the bot folder first.", 404);
+        }
+
+        res.writeHead(200, {
+          "Content-Type": "image/png",
+          "Cache-Control": "private, no-store"
+        });
+
+        return fs.createReadStream(image).pipe(res);
+      }
+
+      if (
+        req.method === "POST" &&
+        url.pathname === "/api/erlc/link"
+      ) {
+        if (!hasAny(member, config.authorizedRoleIds)) {
+          fail("Only management can change staff links.", 403);
+        }
+
+        const body = await readBody(req);
+
+        await erlc.link(
+          member,
+          guild,
+          body.discordId,
+          body.robloxId || "",
+          body.remove === true
+        );
+
+        return json(res, { ok: true });
+      }
+
+      if (
+        req.method === "POST" &&
+        url.pathname === "/api/erlc/map"
+      ) {
+        if (!hasAny(member, config.authorizedRoleIds)) {
+          fail("Only management can change map alignment.", 403);
+        }
+
+        erlc.configureMap(
+          member,
+          await readBody(req)
+        );
+
+        return json(res, { ok: true });
+      }
+
 
       if (
         req.method === "GET" &&

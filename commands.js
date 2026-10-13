@@ -15,6 +15,18 @@ const reasonOption = (option) =>
 
 const commands = [
   new SlashCommandBuilder()
+    .setName("stafflink")
+    .setDescription("Management: link a Discord staff member to their Roblox ID")
+    .addUserOption(memberOption)
+    .addStringOption(option => option
+      .setName("roblox_id")
+      .setDescription("Numeric Roblox user ID; required unless removing")
+      .setMaxLength(16))
+    .addBooleanOption(option => option
+      .setName("remove")
+      .setDescription("Remove this member's existing link")),
+
+  new SlashCommandBuilder()
     .setName("temprole")
     .setDescription("Add a role temporarily and remove it when time expires")
     .addUserOption(memberOption)

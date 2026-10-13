@@ -373,6 +373,17 @@ client.once(Events.ClientReady, (readyClient) => {
 const tempRoles = require("./temproles")(client, { activeActions, checkRankRestrictions });
 
 async function handleStaffCommand(interaction) {
+  if (interaction.commandName === "stafflink") {
+    if (client.fssERLC) {
+      return client.fssERLC.handleLink(interaction);
+    }
+
+    return interaction.reply({
+      content: "ERLC integration is not active. Use the bot running with website.js.",
+      allowedMentions: { parse: [] }
+    });
+  }
+
   if (await tempRoles.handle(interaction)) return;
 
   const supportedCommands = [
