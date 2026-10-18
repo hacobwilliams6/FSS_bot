@@ -7,7 +7,7 @@ const config = require("./config.json");
 const { hasAny } = require("./policy");
 
 const ALERT_CHANNEL = "1556394980053098546";
-const ALERT_ROLE = "1557847102640627753";
+const ALERT_ROLE = "1556051108236103860";
 
 const AFK_MS = 10 * 60000;
 const POLL_MS = 15000;
