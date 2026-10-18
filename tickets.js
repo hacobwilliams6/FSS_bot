@@ -8,6 +8,7 @@ const {
   EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
+  StringSelectMenuBuilder,
   ButtonStyle,
   AttachmentBuilder,
   SlashCommandBuilder,
@@ -421,14 +422,17 @@ async function handle(interaction) {
     interaction.customId.startsWith("fss_ticket:");
 
   const modal = interaction.isModalSubmit() && interaction.customId.startsWith("fss_ticket:submit:");
-  if (!slash && !button && !modal) return false;
+  const selection = interaction.isStringSelectMenu?.() &&
+    interaction.customId === "fss_ticket:select";
 
-  if (button && (interaction.customId === "fss_ticket:open" || interaction.customId.startsWith("fss_ticket:open:"))) {
+  if (!slash && !button && !modal && !selection) return false;
+
+  if (selection || (button && (interaction.customId === "fss_ticket:open" || interaction.customId.startsWith("fss_ticket:open:")))) {
     if (interaction.guildId !== staffConfig.guildId || interaction.channelId !== settings.panelChannelId) {
       await interaction.reply({content: "Use the official ticket panel.", flags: MessageFlags.Ephemeral});
       return true;
     }
-    const key = interaction.customId.split(":")[2] || "general";
+    const key = selection ? interaction.values[0] : interaction.customId.split(":")[2] || "general";
     const department = Object.values(settings.departments).find(d => d.key === key);
     if (!department) {
       await interaction.reply({content: "Unknown ticket type.", flags: MessageFlags.Ephemeral});
@@ -501,20 +505,48 @@ async function handle(interaction) {
         );
       }
 
+      const descriptions = {
+        general: "Get help with general questions and server issues.",
+        department: "Get assistance with a department-related issue.",
+        administrative: "Contact support about administrative matters.",
+        reports: "Submit a staff report to Internal Affairs.",
+      };
+
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId("fss_ticket:select")
+        .setPlaceholder("Choose a ticket type")
+        .setMinValues(1)
+        .setMaxValues(1)
+        .addOptions(
+          Object.values(settings.departments).map((department) => ({
+            label: department.name,
+            value: department.key,
+            description:
+              descriptions[department.key] || "Open a support ticket.",
+          }))
+        );
+
+      const embed = new EmbedBuilder()
+        .setColor(0xb91c1c)
+        .setTitle("Ticket Support")
+        .setDescription(
+          "Need help? Open a ticket to contact our support team.\n\n" +
+          "**General Support**\nQuestions, help, and general server issues.\n\n" +
+          "**Department Issues**\nAssistance with department-related concerns.\n\n" +
+          "**Administrative**\nSupport with administrative matters.\n\n" +
+          "**Staff Reports**\nReport staff misconduct to Internal Affairs.\n\n" +
+          "Choose a ticket type below, then describe your issue in the form. " +
+          "Please open only one ticket at a time."
+        )
+        .setFooter({
+          text: "Florida State Roleplay | Support",
+        });
+
       await destination.send({
-        embeds: [
-          panel(
-            "Support Tickets",
-            "Need assistance from Florida State Roleplay staff? " +
-            "Choose a ticket type below, then describe your problem in the form.\n\n" +
-            "Describe your issue clearly and provide any relevant evidence. " +
-            "Please open only one ticket at a time."
-          ),
+        embeds: [embed],
+        components: [
+          new ActionRowBuilder().addComponents(menu),
         ],
-        components: [new ActionRowBuilder().addComponents(
-          ...Object.values(settings.departments).map(d => new ButtonBuilder()
-            .setCustomId(`fss_ticket:open:${d.key}`).setLabel(d.name).setStyle(ButtonStyle.Primary))
-        )],
         allowedMentions: noMentions,
       });
 
