@@ -761,10 +761,11 @@ async function handleStaffCommand(interaction) {
         }
 
         if (
-          !config.rankRoleIds.includes(restrictedRank.id)
+          !config.rankRoleIds.includes(restrictedRank.id) &&
+          restrictedRank.id !== "1555723804519563314"
         ) {
           throw new Error(
-            "The blacklisted rank must be a configured staff rank."
+            "Choose a configured staff rank or the Staff Team role."
           );
         }
       } else if (restrictedRank) {
@@ -1065,20 +1066,19 @@ async function handleStaffCommand(interaction) {
     let previousRanks = [];
 
     if (interaction.commandName === "promote") {
+      // FSS rank fixes v1
+      // Preserve array positions so configured rank order stays intact.
+      // Staff Team is a shared role and must never be replaced.
       const ranks = config.rankRoleIds.map((id) =>
-        guild.roles.cache.get(id)
+        id === "1555723804519563314"
+          ? undefined
+          : guild.roles.cache.get(id)
       );
-
-      if (ranks.some((role) => !role)) {
-        throw new Error(
-          "A configured staff rank is missing. Check config.json."
-        );
-      }
 
       let currentIndex = -1;
 
       ranks.forEach((role, index) => {
-        if (target.roles.cache.has(role.id)) {
+        if (role && target.roles.cache.has(role.id)) {
           currentIndex = index;
         }
       });
@@ -1117,7 +1117,7 @@ async function handleStaffCommand(interaction) {
       assignedRole = ranks[selectedIndex];
 
       previousRanks = ranks.filter((role) =>
-        target.roles.cache.has(role.id)
+        role && target.roles.cache.has(role.id)
       );
     } else {
       assignedRole = guild.roles.cache.get(
