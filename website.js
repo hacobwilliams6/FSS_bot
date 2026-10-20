@@ -226,6 +226,204 @@ async function logDashboardAction(member, body, result, failed) {
   }
 }
 
+
+// FSS extra audit v1
+const auditQueue = [];
+const auditCooldowns = new Map();
+let auditSending = false;
+
+async function flushExtraAudit() {
+  if (
+    auditSending ||
+    !auditQueue.length ||
+    !bot?.client?.isReady()
+  ) return;
+
+  auditSending = true;
+
+  try {
+    const channel = await bot.client.channels.fetch(
+      "1562109718065971293"
+    );
+
+    if (!channel || typeof channel.send !== "function") {
+      throw new Error("Extra audit channel unavailable.");
+    }
+
+    let sent = 0;
+
+    while (auditQueue.length && sent++ < 5) {
+      await channel.send({
+        embeds: [auditQueue[0]],
+        allowedMentions: { parse: [] },
+      });
+
+      auditQueue.shift();
+    }
+  } catch (error) {
+    console.error("Extra website audit failed:", error.message);
+  } finally {
+    auditSending = false;
+  }
+}
+
+setInterval(() => {
+  for (const [key, until] of auditCooldowns) {
+    if (until <= Date.now()) auditCooldowns.delete(key);
+  }
+
+  void flushExtraAudit();
+}, 5000).unref();
+
+function extraAudit(title, session, req, details = []) {
+  const fields = [
+    {
+      name: "Account",
+      value: session?.user
+        ? "<@" + session.user.id + "> (" + session.user.id + ")"
+        : "Not authenticated",
+    },
+    {
+      name: "Audit reference",
+      value: session?.auditId || "No active session",
+    },
+    {
+      name: "Reported IP",
+      value: req
+        ? reportedLoginIp(req)
+        : session?.auditIp || "Unavailable",
+    },
+    {
+      name: "Reported browser / OS",
+      value: req
+        ? websiteDevice(req)
+        : session?.auditDevice || "Unknown",
+    },
+    {
+      name: "Login cookie present",
+      value: req
+        ? (Object.hasOwn(cookies(req), "fss_session") ? "Yes" : "No")
+        : "Not observed (automatic event)",
+    },
+    ...details,
+  ];
+
+  if (session?.startedAt) {
+    fields.push({
+      name: "Session started",
+      value: "<t:" + Math.floor(session.startedAt / 1000) + ":F>",
+    });
+  }
+
+  if (session?.expires) {
+    fields.push({
+      name: "Scheduled expiration",
+      value: "<t:" + Math.floor(session.expires / 1000) + ":F>",
+    });
+  }
+
+  if (auditQueue.length >= 200) {
+    console.error("Extra audit queue full; event dropped:", title);
+    return;
+  }
+
+  auditQueue.push({
+    title,
+    color: 0x3498db,
+    fields: fields.map(field => ({
+      name: field.name,
+      value: String(field.value).slice(0, 1000),
+    })),
+    timestamp: new Date().toISOString(),
+    footer: {
+      text: "Florida State Roleplay | Website Audit",
+    },
+  });
+
+  void flushExtraAudit();
+}
+
+function observeWebsiteAudit(req, res, pathname) {
+  const initialSession = sessions.get(cookies(req).fss_session);
+
+  res.once("finish", () => {
+    const session = initialSession;
+
+    const page =
+      req.method === "GET" &&
+      ["/", "/dashboard"].includes(pathname);
+
+    const denied =
+      [401, 403].includes(res.statusCode) &&
+      pathname.startsWith("/api/");
+
+    const action =
+      req.method === "POST" &&
+      [
+        "/api/action",
+        "/api/erlc/link",
+        "/api/erlc/map",
+        "/api/logout",
+      ].includes(pathname);
+
+    if (!page && !denied && !action) return;
+
+    // Never log URL queries, OAuth codes, or evidence URLs.
+    const knownRoutes = [
+      "/",
+      "/dashboard",
+      "/api/action",
+      "/api/erlc/link",
+      "/api/erlc/map",
+      "/api/logout",
+      "/api/me",
+      "/api/member",
+      "/api/tickets",
+      "/api/messages",
+      "/api/erlc",
+    ];
+
+    const route = knownRoutes.includes(pathname)
+      ? pathname
+      : "/api/(other)";
+
+    const key =
+      (session?.auditId || reportedLoginIp(req)) +
+      ":" + route + ":" + res.statusCode;
+
+    // Suppress repeated polling failures and rapid refreshes.
+    if (!action) {
+      if ((auditCooldowns.get(key) || 0) > Date.now()) return;
+      if (auditCooldowns.size >= 2000) return;
+
+      auditCooldowns.set(
+        key,
+        Date.now() + (denied ? 60000 : 5000)
+      );
+    }
+
+    extraAudit(
+      denied
+        ? "Website Access Denied"
+        : page
+          ? "Website Page Visit"
+          : "Website Dashboard Request",
+      session,
+      req,
+      [
+        {
+          name: "Route",
+          value: req.method + " " + route,
+        },
+        {
+          name: "HTTP status",
+          value: res.statusCode,
+        },
+      ]
+    );
+  });
+}
+
 const sessions = new Map();
 const states = new Map();
 const evidence = new Map();
@@ -276,7 +474,12 @@ setInterval(() => {
 
   for (const map of [sessions, states, evidence, limits]) {
     for (const [key, value] of map) {
-      if (value.expires <= now) map.delete(key);
+      if (value.expires <= now) {
+        if (map === sessions) {
+          extraAudit("Website Session Expired", value, null);
+        }
+        map.delete(key);
+      }
     }
   }
 }, 30000).unref();
@@ -778,6 +981,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const url = new URL(req.url, origin);
+    observeWebsiteAudit(req, res, url.pathname);
     if (
       req.method === "GET" &&
       url.pathname === "/erlc-ui.js"
@@ -995,9 +1199,13 @@ const server = http.createServer(async (req, res) => {
         },
         csrf: random(),
         startedAt: Date.now(),
+        auditId: crypto.randomUUID(),
+        auditIp: reportedLoginIp(req),
+        auditDevice: websiteDevice(req),
         expires: Date.now() + 8 * 3600000,
       });
 
+      extraAudit("Website Session Created", sessions.get(sid), req);
       void logWebsiteSession("login", user, undefined, reportedLoginIp(req), websiteDevice(req));
 
       res.writeHead(302, {
