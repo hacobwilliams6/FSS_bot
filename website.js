@@ -24,6 +24,91 @@ const origin = new URL(
 const secure = origin.startsWith("https:");
 const callback = origin + "/auth/discord/callback";
 
+// FSS website login logs v1
+async function logWebsiteSession(action, user, startedAt) {
+  try {
+    if (!bot?.client?.isReady()) {
+      throw new Error("The Discord bot is not ready.");
+    }
+
+    const channel = await bot.client.channels.fetch(
+      "1562103219897901107"
+    );
+
+    if (
+      channel?.guildId !== config.guildId ||
+      typeof channel.send !== "function"
+    ) {
+      throw new Error(
+        "The website login log channel is unavailable."
+      );
+    }
+
+    const now = Date.now();
+
+    const fields = [
+      {
+        name: "Account",
+        value: "<@" + user.id + ">",
+      },
+      {
+        name: "Username",
+        value: String(user.username || "Unknown").slice(0, 100),
+      },
+      {
+        name: "Discord ID",
+        value: user.id,
+      },
+      {
+        name: "Time",
+        value: "<t:" + Math.floor(now / 1000) + ":F>",
+      },
+    ];
+
+    if (action === "logout" && Number.isFinite(startedAt)) {
+      const seconds = Math.max(
+        0,
+        Math.floor((now - startedAt) / 1000)
+      );
+
+      fields.push({
+        name: "Session duration",
+        value:
+          Math.floor(seconds / 3600) + "h " +
+          Math.floor(seconds / 60) % 60 + "m " +
+          seconds % 60 + "s",
+      });
+    }
+
+    await channel.send({
+      embeds: [
+        {
+          title:
+            action === "login"
+              ? "Website Sign-In"
+              : "Website Sign-Out",
+          description:
+            action === "login"
+              ? "A user successfully signed in through Discord. Dashboard access still depends on their server roles."
+              : "A user signed out of the website.",
+          color: action === "login" ? 0x22c55e : 0x64748b,
+          fields,
+          footer: {
+            text: "Florida State Roleplay | Website Sessions",
+          },
+          timestamp: new Date(now).toISOString(),
+        },
+      ],
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    console.error(
+      "Website session log failed:",
+      error.message
+    );
+  }
+}
+
 const sessions = new Map();
 const states = new Map();
 const evidence = new Map();
@@ -792,8 +877,11 @@ const server = http.createServer(async (req, res) => {
           username: user.username,
         },
         csrf: random(),
+        startedAt: Date.now(),
         expires: Date.now() + 8 * 3600000,
       });
+
+      void logWebsiteSession("login", user);
 
       res.writeHead(302, {
         Location: "/dashboard",
@@ -827,6 +915,7 @@ const server = http.createServer(async (req, res) => {
         );
 
         if (url.pathname === "/api/logout") {
+          void logWebsiteSession("logout", session.user, session.startedAt);
           sessions.delete(
             cookies(req).fss_session
           );
