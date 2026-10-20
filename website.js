@@ -44,7 +44,7 @@ async function logWebsiteSession(action, user, startedAt, clientIp, device) {
     }
 
     const channel = await bot.client.channels.fetch(
-      "1562103219897901107"
+      "1562109718065971293"
     );
 
     if (
@@ -162,7 +162,7 @@ async function logDashboardAction(member, body, result, failed) {
     }
 
     const channel = await bot.client.channels.fetch(
-      "1562103219897901107"
+      "1562109718065971293"
     );
 
     if (
