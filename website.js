@@ -48,7 +48,7 @@ async function logWebsiteSession(action, user, startedAt, clientIp, device) {
     );
 
     if (
-      channel?.guildId !== config.guildId ||
+      channel?.id !== "1562109718065971293" ||
       typeof channel.send !== "function"
     ) {
       throw new Error(
@@ -166,7 +166,7 @@ async function logDashboardAction(member, body, result, failed) {
     );
 
     if (
-      channel?.guildId !== config.guildId ||
+      channel?.id !== "1562109718065971293" ||
       typeof channel.send !== "function"
     ) {
       throw new Error("The audit channel is unavailable.");
