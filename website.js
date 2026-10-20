@@ -349,9 +349,7 @@ function observeWebsiteAudit(req, res, pathname) {
   res.once("finish", () => {
     const session = initialSession;
 
-    const page =
-      req.method === "GET" &&
-      ["/", "/dashboard"].includes(pathname);
+    const page = false; // Persistent visitor logger handles page visits.
 
     const denied =
       [401, 403].includes(res.statusCode) &&
@@ -424,7 +422,15 @@ function observeWebsiteAudit(req, res, pathname) {
   });
 }
 
+// FSS persistent website access v1
+const websiteAccess = require("./website-access");
 const sessions = new Map();
+websiteAccess.attach({
+  sessions,
+  extraAudit,
+  cookies,
+  reportedLoginIp,
+});
 const states = new Map();
 const evidence = new Map();
 const limits = new Map();
@@ -590,6 +596,7 @@ function currentSession(req) {
     fail("Sign in with Discord again.", 401);
   }
 
+  websiteAccess.assertAllowed(session.user.id);
   return session;
 }
 
@@ -982,6 +989,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, origin);
     observeWebsiteAudit(req, res, url.pathname);
+    websiteAccess.observe(req, res, url.pathname);
     if (
       req.method === "GET" &&
       url.pathname === "/erlc-ui.js"
@@ -1180,6 +1188,9 @@ const server = http.createServer(async (req, res) => {
           },
         }
       );
+
+      websiteAccess.assertAllowed(user.id);
+      websiteAccess.remember(req, user);
 
       if (sessions.size >= 2000) {
         fail(

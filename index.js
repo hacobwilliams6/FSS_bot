@@ -1306,6 +1306,7 @@ async function handleStaffCommand(interaction) {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
+    if (await require("./website-access").handle(interaction)) return;
     if (await ticketSystem.handle(interaction)) {
       return;
     }
