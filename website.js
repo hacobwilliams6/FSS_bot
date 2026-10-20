@@ -37,7 +37,7 @@ function reportedLoginIp(req) {
     : "Unavailable";
 }
 
-async function logWebsiteSession(action, user, startedAt, clientIp) {
+async function logWebsiteSession(action, user, startedAt, clientIp, device) {
   try {
     if (!bot?.client?.isReady()) {
       throw new Error("The Discord bot is not ready.");
@@ -82,6 +82,11 @@ async function logWebsiteSession(action, user, startedAt, clientIp) {
       value: clientIp || "Unavailable",
     });
 
+    fields.push({
+      name: "Reported browser / OS",
+      value: device || "Unknown",
+    });
+
     if (action === "logout" && Number.isFinite(startedAt)) {
       const seconds = Math.max(
         0,
@@ -123,6 +128,101 @@ async function logWebsiteSession(action, user, startedAt, clientIp) {
       "Website session log failed:",
       error.message
     );
+  }
+}
+
+
+// FSS dashboard audit v1
+function websiteDevice(req) {
+  const ua = String(req.headers["user-agent"] || "").slice(0, 1000);
+
+  const browser =
+    /Edg\//i.test(ua) ? "Microsoft Edge" :
+    /OPR\//i.test(ua) ? "Opera" :
+    /Firefox\//i.test(ua) ? "Firefox" :
+    /Chrome\//i.test(ua) ? "Chrome" :
+    /Safari\//i.test(ua) ? "Safari" :
+    "Unknown browser";
+
+  const os =
+    /Android/i.test(ua) ? "Android" :
+    /iPhone|iPad|iPod/i.test(ua) ? "iOS / iPadOS" :
+    /Windows/i.test(ua) ? "Windows" :
+    /Macintosh|Mac OS X/i.test(ua) ? "macOS" :
+    /Linux/i.test(ua) ? "Linux" :
+    "Unknown operating system";
+
+  return browser + " on " + os;
+}
+
+async function logDashboardAction(member, body, result, failed) {
+  try {
+    if (!bot?.client?.isReady()) {
+      throw new Error("The Discord bot is not ready.");
+    }
+
+    const channel = await bot.client.channels.fetch(
+      "1562103219897901107"
+    );
+
+    if (
+      channel?.guildId !== config.guildId ||
+      typeof channel.send !== "function"
+    ) {
+      throw new Error("The audit channel is unavailable.");
+    }
+
+    const fields = [
+      {
+        name: "Performed by",
+        value: "<@" + member.id + "> (" + member.id + ")",
+      },
+      {
+        name: "Command",
+        value: String(body.command || "Unknown").slice(0, 100),
+      },
+      {
+        name: "Result",
+        value: String(result || "No result provided").slice(0, 1000),
+      },
+    ];
+
+    if (body.command === "ticket") {
+      fields.push({
+        name: "Ticket action",
+        value: String(body.action || "Unknown").slice(0, 100),
+      });
+    }
+
+    const identifiers = [
+      ["member", "Target member ID"],
+      ["rank", "Rank ID"],
+      ["role", "Role ID"],
+      ["channelId", "Ticket channel ID"],
+      ["category", "Destination category ID"],
+    ];
+
+    for (const [key, label] of identifiers) {
+      const value = String(body[key] || "");
+      if (/^\d{17,20}$/.test(value)) {
+        fields.push({ name: label, value });
+      }
+    }
+
+    await channel.send({
+      embeds: [{
+        title: "Website Dashboard Action",
+        color: failed ? 0xef4444 : 0x3498db,
+        fields,
+        timestamp: new Date().toISOString(),
+        footer: {
+          text: "Florida State Roleplay | Website Audit",
+        },
+      }],
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    console.error("Dashboard audit log failed:", error.message);
   }
 }
 
@@ -898,7 +998,7 @@ const server = http.createServer(async (req, res) => {
         expires: Date.now() + 8 * 3600000,
       });
 
-      void logWebsiteSession("login", user, undefined, reportedLoginIp(req));
+      void logWebsiteSession("login", user, undefined, reportedLoginIp(req), websiteDevice(req));
 
       res.writeHead(302, {
         Location: "/dashboard",
@@ -932,7 +1032,7 @@ const server = http.createServer(async (req, res) => {
         );
 
         if (url.pathname === "/api/logout") {
-          void logWebsiteSession("logout", session.user, session.startedAt, reportedLoginIp(req));
+          void logWebsiteSession("logout", session.user, session.startedAt, reportedLoginIp(req), websiteDevice(req));
           sessions.delete(
             cookies(req).fss_session
           );
@@ -1184,14 +1284,36 @@ const server = http.createServer(async (req, res) => {
         req.method === "POST" &&
         url.pathname === "/api/action"
       ) {
-        return json(
-          res,
-          await perform(
-            guild,
+        const body = await readBody(req);
+        let result;
+
+        try {
+          result = await perform(guild, member, body);
+        } catch (error) {
+          void logDashboardAction(
             member,
-            await readBody(req)
-          )
-        );
+            body,
+            "Failed: " + (error.status
+              ? error.message
+              : "Unexpected error; check Render logs."),
+            true
+          );
+          throw error;
+        }
+
+        // Bot handlers can return failure embeds without throwing.
+        // Log their actual result title instead of assuming success.
+        const titles = (result.embeds || [])
+          .map(embed => embed.title)
+          .filter(Boolean)
+          .join(" | ");
+
+        const outcome = titles || result.content || "Action completed.";
+        const failed = /failed|error|denied|not allowed/i.test(outcome);
+
+        void logDashboardAction(member, body, outcome, failed);
+
+        return json(res, result);
       }
 
       fail("Route not found.", 404);
