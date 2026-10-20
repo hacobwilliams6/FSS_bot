@@ -25,7 +25,19 @@ const secure = origin.startsWith("https:");
 const callback = origin + "/auth/discord/callback";
 
 // FSS website login logs v1
-async function logWebsiteSession(action, user, startedAt) {
+// FSS login IP logging
+function reportedLoginIp(req) {
+  const forwarded = req.headers["x-forwarded-for"];
+  const candidate = typeof forwarded === "string"
+    ? forwarded.split(",")[0].trim()
+    : req.socket.remoteAddress;
+
+  return require("node:net").isIP(candidate || "")
+    ? candidate
+    : "Unavailable";
+}
+
+async function logWebsiteSession(action, user, startedAt, clientIp) {
   try {
     if (!bot?.client?.isReady()) {
       throw new Error("The Discord bot is not ready.");
@@ -64,6 +76,11 @@ async function logWebsiteSession(action, user, startedAt) {
         value: "<t:" + Math.floor(now / 1000) + ":F>",
       },
     ];
+
+    fields.push({
+      name: "Reported client IP",
+      value: clientIp || "Unavailable",
+    });
 
     if (action === "logout" && Number.isFinite(startedAt)) {
       const seconds = Math.max(
@@ -881,7 +898,7 @@ const server = http.createServer(async (req, res) => {
         expires: Date.now() + 8 * 3600000,
       });
 
-      void logWebsiteSession("login", user);
+      void logWebsiteSession("login", user, undefined, reportedLoginIp(req));
 
       res.writeHead(302, {
         Location: "/dashboard",
@@ -915,7 +932,7 @@ const server = http.createServer(async (req, res) => {
         );
 
         if (url.pathname === "/api/logout") {
-          void logWebsiteSession("logout", session.user, session.startedAt);
+          void logWebsiteSession("logout", session.user, session.startedAt, reportedLoginIp(req));
           sessions.delete(
             cookies(req).fss_session
           );
