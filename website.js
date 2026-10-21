@@ -981,6 +981,27 @@ const page = fs.readFileSync(
   "utf8"
 );
 
+// FSRP Staff OS integration v1
+function fsrpStaffOSPage(pathname, fallback) {
+  return pathname === "/dashboard" ? fs.readFileSync(path.join(__dirname, "staff-os.html"), "utf8") : fallback;
+}
+
+// FSRP Staff OS download v2
+function fsrpOSDownload(req, res, pathname) {
+  if (req.method !== "GET" || !["/staff-os", "/staff-os/", "/staff-os/download"].includes(pathname)) return false;
+  if (pathname === "/staff-os/download") {
+    res.writeHead(200, { "Content-Type": "application/zip", "Content-Disposition": "attachment; filename=FSRP-Staff-OS.zip", "Cache-Control": "no-store" });
+    res.end(fs.readFileSync(path.join(__dirname, "FSRP-Staff-OS.zip")));
+  } else {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'" });
+    res.end(fs.readFileSync(path.join(__dirname, "staff-os-download.html")));
+  }
+  return true;
+}
+
+// FSRP dashboard launcher download v1
+const serveFSRPLauncher = require("./os-launcher-download");
+
 const server = http.createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
@@ -1006,6 +1027,8 @@ const server = http.createServer(async (req, res) => {
 
 
     throttle(req.socket.remoteAddress, 180);
+    if (serveFSRPLauncher(req, res, url.pathname, origin)) return;
+    if (fsrpOSDownload(req, res, url.pathname)) return;
 
     if (
       req.method === "GET" &&
@@ -1039,7 +1062,7 @@ const server = http.createServer(async (req, res) => {
       });
 
       return res.end(
-        page.replaceAll("NONCE_VALUE", nonce)
+        fsrpStaffOSPage(url.pathname, page).replaceAll("NONCE_VALUE", nonce)
       );
     }
 
