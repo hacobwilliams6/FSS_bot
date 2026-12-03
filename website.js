@@ -1041,6 +1041,42 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (
+
+      req.method === "GET" &&
+
+      ["/terms", "/terms/", "/privacy", "/privacy/"].includes(url.pathname)
+
+    ) {
+
+      const policyFile = url.pathname.startsWith("/terms")
+
+        ? "terms.html"
+
+        : "privacy.html";
+
+      const policyPath = path.join(__dirname, policyFile);
+
+      if (!fs.existsSync(policyPath)) {
+
+        return json(res, { error: "Policy page not found." }, 404);
+
+      }
+
+      res.writeHead(200, {
+
+        "Content-Type": "text/html; charset=utf-8",
+
+        "Cache-Control": "no-store",
+
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+      });
+
+      return res.end(fs.readFileSync(policyPath, "utf8"));
+
+    }
+
+    if (
       req.method === "GET" &&
       ["/", "/dashboard"].includes(url.pathname)
     ) {
