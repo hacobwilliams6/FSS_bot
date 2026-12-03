@@ -103,9 +103,15 @@ nav {
 }
 
 .nav-menu summary::after {
-  content: "âŒ„";
+  content: "+";
+  display: inline-block;
   margin-left: 8px;
   color: #667181;
+  transition: transform 0.2s ease;
+}
+
+.nav-menu[open] summary::after {
+  transform: rotate(45deg);
 }
 
 .dropdown {
