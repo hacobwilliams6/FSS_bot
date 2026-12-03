@@ -1248,6 +1248,19 @@ const server = http.createServer(async (req, res) => {
         }
       );
 
+      if (!bot?.client?.isReady()) {
+        fail("The staff sign-in service is unavailable.", 503);
+      }
+
+      const staffGuild = await bot.client.guilds.fetch(config.guildId);
+      const staffMember = await staffGuild.members.fetch({
+        user: user.id,
+        force: true,
+      });
+
+      if (!hasAny(staffMember, staffIds)) {
+        fail("Access denied. Your FSRP server roles do not grant staff access.", 403);
+      }
       websiteAccess.assertAllowed(user.id);
       websiteAccess.remember(req, user);
 
