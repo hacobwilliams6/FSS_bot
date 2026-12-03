@@ -1360,6 +1360,15 @@ if (!process.env.DISCORD_TOKEN) {
   );
 }
 
+console.log("[FSS DEBUG] index.js loaded");
+console.log("[FSS DEBUG] Discord token present:", Boolean(process.env.DISCORD_TOKEN));
+
+client.on(Events.InteractionCreate, (interaction) => {
+  if (interaction.isChatInputCommand()) {
+    console.log("[FSS DEBUG] Command received:", interaction.commandName);
+  }
+});
+
 client.login(process.env.DISCORD_TOKEN).catch((error) => {
   console.error(
     `Login failed: ${error.code || error.name}`
