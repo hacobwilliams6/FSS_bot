@@ -625,6 +625,493 @@ button:disabled {
     transition: none !important;
   }
 }
+/* FSRP-OFFICIAL-PORTAL-V1 */
+:root {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --card: #fff;
+  --line: #dce2ea;
+  --text: #17243a;
+  --muted: #64748b;
+  --blue: #174b83;
+  --navy: #102844;
+  --gold: #c6a66b;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 90px;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", Arial, sans-serif;
+  line-height: 1.65;
+}
+
+header {
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 12px #1028440a;
+  backdrop-filter: none;
+}
+
+nav {
+  max-width: 1280px;
+  min-height: 78px;
+  gap: 42px;
+}
+
+.brand {
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: .09em;
+}
+
+.brand img {
+  width: 43px;
+  height: 43px;
+}
+
+.links {
+  color: #52647a;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.links a:hover,
+.nav-menu summary:hover {
+  color: var(--blue);
+}
+
+.dropdown {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  box-shadow: 0 14px 35px #10284418;
+}
+
+.dropdown a:hover {
+  background: #f0f4f8;
+}
+
+main {
+  max-width: 1280px;
+  padding: 30px;
+}
+
+h1, h2, h3 {
+  color: #142b47;
+  letter-spacing: -.025em;
+}
+
+h1 {
+  font-weight: 800;
+  line-height: 1.04;
+}
+
+h2 {
+  font-size: 29px;
+  font-weight: 750;
+}
+
+h3 {
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.accent {
+  background: none;
+  color: #d4b477;
+  -webkit-text-fill-color: #d4b477;
+}
+
+.hero {
+  position: relative;
+  grid-template-columns: 1.5fr .8fr;
+  gap: 55px;
+  min-height: 520px;
+  padding: 76px 58px;
+  margin: 22px 0 55px;
+  background: var(--navy);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  right: -130px;
+  top: -230px;
+  width: 560px;
+  height: 560px;
+  border: 1px solid #ffffff13;
+  border-radius: 50%;
+  box-shadow: 0 0 0 55px #ffffff08, 0 0 0 110px #ffffff05;
+  pointer-events: none;
+}
+
+.hero > div,
+.hero-card {
+  position: relative;
+  z-index: 1;
+}
+
+.hero h1 {
+  color: #fff;
+  font-size: clamp(43px, 5.4vw, 68px);
+  max-width: 720px;
+}
+
+.hero p {
+  color: #c2cedc;
+  font-size: 16px;
+  max-width: 610px;
+}
+
+.eyebrow {
+  color: var(--gold);
+  letter-spacing: .13em;
+  font-size: 10px;
+}
+
+.badge {
+  border: 1px solid #ffffff30;
+  border-radius: 2px;
+  background: #ffffff0b;
+  color: #e8d4ac;
+  padding: 8px 13px;
+}
+
+.dot {
+  background: var(--gold);
+  box-shadow: none;
+}
+
+.hero-card {
+  background: #fff;
+  border: 1px solid #ffffff40;
+  border-radius: 3px;
+  padding: 30px;
+  box-shadow: 0 15px 45px #0002;
+}
+
+.hero-card h3 {
+  color: #142b47;
+}
+
+.hero-card p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hero-card .eyebrow {
+  color: #8b6d3c;
+}
+
+.button,
+button {
+  border-radius: 3px;
+  padding: 12px 19px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #183957;
+  font-size: 12px;
+  font-weight: 750;
+  box-shadow: none;
+  transition: background .15s, border-color .15s;
+}
+
+.button:hover,
+button:hover {
+  background: #edf3f8;
+  border-color: var(--blue);
+  color: var(--navy);
+  transform: none;
+}
+
+.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.primary:hover {
+  background: #103a69;
+  border-color: #103a69;
+  color: #fff;
+}
+
+.hero .button:not(.primary) {
+  background: transparent;
+  color: #fff;
+  border-color: #ffffff50;
+}
+
+.hero .button:not(.primary):hover {
+  background: #ffffff12;
+  color: #fff;
+}
+
+.chips span {
+  border-radius: 2px;
+  border-color: #ffffff30;
+  background: #ffffff0c;
+  color: #d0dbe7;
+  padding: 6px 11px;
+}
+
+.section {
+  padding: 30px 0 60px;
+}
+
+.section-heading {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+  margin-bottom: 25px;
+}
+
+.section-heading h2 {
+  margin-top: 8px;
+}
+
+.section-heading h2::after {
+  width: 48px;
+  height: 3px;
+  background: var(--gold);
+  border-radius: 0;
+}
+
+.section-heading p,
+.card p {
+  color: var(--muted);
+}
+
+.grid {
+  gap: 17px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 26px;
+  box-shadow: 0 3px 12px #10284408;
+}
+
+.card:hover {
+  border-color: #9aafc5;
+}
+
+.card h3 {
+  color: #183957;
+}
+
+.card-number {
+  border-radius: 2px;
+  background: #edf3f8;
+  border: 1px solid #d3dfeb;
+  color: var(--blue);
+}
+
+.card-link {
+  color: var(--blue);
+}
+
+.community-banner {
+  border-radius: 3px;
+  border: 1px solid #1d4268;
+  background: var(--navy);
+  padding: 38px;
+}
+
+.community-banner h2 {
+  color: #fff;
+}
+
+.community-banner p {
+  color: #c2cedc;
+}
+
+.community-banner .eyebrow {
+  color: #d4b477;
+}
+
+.community-banner .primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--navy);
+}
+
+footer {
+  background: #0d2036;
+  border-top: 4px solid var(--gold);
+  color: #b8c5d4;
+}
+
+.footer-wrap {
+  max-width: 1280px;
+}
+
+footer h3 {
+  color: #fff;
+  font-size: 14px;
+  letter-spacing: .04em;
+}
+
+footer a:hover {
+  color: #e5c78f;
+}
+
+.footer-bottom {
+  border-top: 1px solid #ffffff20;
+  max-width: 1232px;
+  color: #aab8c8;
+}
+
+#dashboard {
+  max-width: 1280px;
+  padding-top: 48px;
+}
+
+#dashboard h1 {
+  color: #142b47;
+}
+
+#dashboard .status {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: #52647a;
+}
+
+#dashboard .tabs {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 15px;
+}
+
+#dashboard .tabs button:focus,
+#dashboard .tabs button:focus-visible {
+  background: #edf3f8;
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+#dashboard label {
+  color: #42566d;
+}
+
+#dashboard input,
+#dashboard select,
+#dashboard textarea {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+}
+
+#dashboard input:focus,
+#dashboard select:focus,
+#dashboard textarea:focus {
+  outline: 2px solid #174b8330;
+  border-color: var(--blue);
+}
+
+#dashboard .result {
+  background: #edf3f8;
+  border: 1px solid #b8cadd;
+  border-radius: 3px;
+  color: #183957;
+}
+
+#dashboard .record {
+  border-color: var(--line);
+}
+
+#dashboard .ticket-actions button {
+  background: #f4f7fa;
+}
+
+#dashboard .danger {
+  background: #8b3030;
+  border-color: #8b3030;
+  color: #fff;
+}
+
+#dashboard .note {
+  color: var(--muted);
+}
+
+@media (max-width: 850px) {
+  .hero {
+    padding: 45px 30px;
+    grid-template-columns: 1fr;
+  }
+
+  .hero-card {
+    display: grid;
+    grid-template-columns: 100px 1fr;
+    text-align: left;
+    align-items: center;
+  }
+
+  .hero-card img {
+    width: 100px;
+    height: 100px;
+  }
+}
+
+@media (max-width: 600px) {
+  nav {
+    padding: 12px 18px;
+  }
+
+  .hero {
+    margin: 12px 0 35px;
+    padding: 35px 22px;
+  }
+
+  .hero h1 {
+    font-size: 43px;
+  }
+
+  main {
+    padding: 18px;
+  }
+
+  .hero-card {
+    padding: 18px;
+    grid-template-columns: 75px 1fr;
+  }
+
+  .hero-card img {
+    width: 75px;
+    height: 75px;
+  }
+
+  .community-banner {
+    padding: 25px;
+  }
+
+  .footer-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .footer-intro {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
 </style>
 </head>
 
@@ -710,7 +1197,7 @@ button:disabled {
           href="https://discord.gg/YYWytVKXW"
           target="_blank"
           rel="noopener noreferrer"
-        >Join the community â†’</a>
+        >Join the community →</a>
 
         <a
           class="button"
@@ -750,7 +1237,7 @@ button:disabled {
           href="https://discord.gg/YYWytVKXW"
           target="_blank"
           rel="noopener noreferrer"
-        >Visit our Discord â†’</a>
+        >Visit our Discord →</a>
       </div>
     </aside>
   </section>
@@ -777,7 +1264,7 @@ button:disabled {
           href="https://discord.gg/YYWytVKXW"
           target="_blank"
           rel="noopener noreferrer"
-        >Join Discord â†’</a>
+        >Join Discord →</a>
       </article>
 
       <article class="card">
@@ -795,7 +1282,7 @@ button:disabled {
           href="https://melon.ly/form/7512006142319398912"
           target="_blank"
           rel="noopener noreferrer"
-        >Start your application â†’</a>
+        >Start your application →</a>
       </article>
 
       <article class="card">
@@ -809,7 +1296,7 @@ button:disabled {
         </p>
 
         <a class="card-link" href="/#support">
-          Explore support options â†’
+          Explore support options →
         </a>
       </article>
     </div>
@@ -836,7 +1323,7 @@ button:disabled {
           href="https://melon.ly/form/7512006142319398912"
           target="_blank"
           rel="noopener noreferrer"
-        >Apply for staff â†’</a>
+        >Apply for staff →</a>
       </article>
 
       <article class="card">
@@ -853,7 +1340,7 @@ button:disabled {
           href="https://melon.ly/form/7512561729323143168"
           target="_blank"
           rel="noopener noreferrer"
-        >Submit an appeal â†’</a>
+        >Submit an appeal →</a>
       </article>
 
       <article class="card">
@@ -866,7 +1353,7 @@ button:disabled {
         </p>
 
         <a class="button" href="/dashboard">
-          Open the dashboard â†’
+          Open the dashboard →
         </a>
       </article>
     </div>
@@ -889,7 +1376,7 @@ button:disabled {
         href="https://discord.gg/YYWytVKXW"
         target="_blank"
         rel="noopener noreferrer"
-      >Join Florida State â†’</a>
+      >Join Florida State →</a>
     </div>
   </section>
 </main>
@@ -922,7 +1409,7 @@ button:disabled {
             id="lookupId"
             required
             pattern="[0-9]{17,20}"
-            placeholder="Right-click a member â†’ Copy User ID"
+            placeholder="Right-click a member → Copy User ID"
           >
 
           <div class="actions">
@@ -1094,7 +1581,7 @@ button:disabled {
   </div>
 
   <div class="footer-bottom">
-    <span>Â© 2026 Florida State Roleplay</span>
+    <span>© 2026 Florida State Roleplay</span>
     <span>Built for our community.</span>
   </div>
 </footer>
