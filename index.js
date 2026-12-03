@@ -362,6 +362,14 @@ async function sendRoleLog(
 }
 
 client.once(Events.ClientReady, (readyClient) => {
+  const operationalTime = new Date().toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  readyClient.user.setActivity(
+    `Fully Operational as of ${operationalTime}`
+  );
+
   console.log(`Logged in as ${readyClient.user.tag}`);
   console.log("FSS Bot is online.");
   console.log("Staff commands are active.");
