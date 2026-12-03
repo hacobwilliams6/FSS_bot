@@ -103,7 +103,7 @@ nav {
 }
 
 .nav-menu summary::after {
-  content: "⌄";
+  content: "âŒ„";
   margin-left: 8px;
   color: #667181;
 }
@@ -710,7 +710,7 @@ button:disabled {
           href="https://discord.gg/YYWytVKXW"
           target="_blank"
           rel="noopener noreferrer"
-        >Join the community →</a>
+        >Join the community â†’</a>
 
         <a
           class="button"
@@ -750,7 +750,7 @@ button:disabled {
           href="https://discord.gg/YYWytVKXW"
           target="_blank"
           rel="noopener noreferrer"
-        >Visit our Discord →</a>
+        >Visit our Discord â†’</a>
       </div>
     </aside>
   </section>
@@ -777,7 +777,7 @@ button:disabled {
           href="https://discord.gg/YYWytVKXW"
           target="_blank"
           rel="noopener noreferrer"
-        >Join Discord →</a>
+        >Join Discord â†’</a>
       </article>
 
       <article class="card">
@@ -795,7 +795,7 @@ button:disabled {
           href="https://melon.ly/form/7512006142319398912"
           target="_blank"
           rel="noopener noreferrer"
-        >Start your application →</a>
+        >Start your application â†’</a>
       </article>
 
       <article class="card">
@@ -809,7 +809,7 @@ button:disabled {
         </p>
 
         <a class="card-link" href="/#support">
-          Explore support options →
+          Explore support options â†’
         </a>
       </article>
     </div>
@@ -836,7 +836,7 @@ button:disabled {
           href="https://melon.ly/form/7512006142319398912"
           target="_blank"
           rel="noopener noreferrer"
-        >Apply for staff →</a>
+        >Apply for staff â†’</a>
       </article>
 
       <article class="card">
@@ -853,7 +853,7 @@ button:disabled {
           href="https://melon.ly/form/7512561729323143168"
           target="_blank"
           rel="noopener noreferrer"
-        >Submit an appeal →</a>
+        >Submit an appeal â†’</a>
       </article>
 
       <article class="card">
@@ -866,7 +866,7 @@ button:disabled {
         </p>
 
         <a class="button" href="/dashboard">
-          Open the dashboard →
+          Open the dashboard â†’
         </a>
       </article>
     </div>
@@ -889,7 +889,7 @@ button:disabled {
         href="https://discord.gg/YYWytVKXW"
         target="_blank"
         rel="noopener noreferrer"
-      >Join Florida State →</a>
+      >Join Florida State â†’</a>
     </div>
   </section>
 </main>
@@ -899,7 +899,7 @@ button:disabled {
   <h1>Staff dashboard</h1>
 
   <div id="loginStatus" class="status">
-    Checking your Discord login…
+    Checking your Discord loginâ€¦
   </div>
 
   <div id="tools" hidden>
@@ -922,7 +922,7 @@ button:disabled {
             id="lookupId"
             required
             pattern="[0-9]{17,20}"
-            placeholder="Right-click a member → Copy User ID"
+            placeholder="Right-click a member â†’ Copy User ID"
           >
 
           <div class="actions">
@@ -1094,7 +1094,7 @@ button:disabled {
   </div>
 
   <div class="footer-bottom">
-    <span>© 2026 Florida State Roleplay</span>
+    <span>Â© 2026 Florida State Roleplay</span>
     <span>Built for our community.</span>
   </div>
 </footer>
@@ -1165,7 +1165,7 @@ function renderResult(data) {
 }
 
 async function action(body) {
-  show("Working…");
+  show("Workingâ€¦");
 
   document.querySelectorAll("button").forEach(
     (button) => button.disabled = true
@@ -1253,7 +1253,7 @@ setupForm("lookup", async () => {
     card.append(
       node(
         "strong",
-        record.type + " · " +
+        record.type + " Â· " +
         (record.revoked ? "Revoked" : "Active")
       ),
       node("p", record.reason),
@@ -1328,7 +1328,7 @@ setupForm("revoke", async (form) => {
 
 async function loadTickets() {
   const box = $("tickets");
-  box.textContent = "Loading…";
+  box.textContent = "Loadingâ€¦";
 
   try {
     const tickets = await api("/api/tickets");
@@ -1348,7 +1348,7 @@ async function loadTickets() {
         node(
           "p",
           "Opener: " + ticket.ownerId +
-          " · Claimed by: " + (ticket.claimedBy || "Unclaimed")
+          " Â· Claimed by: " + (ticket.claimedBy || "Unclaimed")
         ),
         node("p", ticket.problem)
       );
@@ -1408,7 +1408,7 @@ async function loadTickets() {
           const panel = $("messages");
 
           panel.replaceChildren(
-            node("h2", ticket.name + " · Recent messages")
+            node("h2", ticket.name + " Â· Recent messages")
           );
 
           for (const message of messages) {
@@ -1523,123 +1523,5 @@ if (location.pathname === "/dashboard") {
 </script>
 <script nonce="NONCE_VALUE" src="/erlc-ui.js"></script>
 
-<script id="fsrp-dashboard-launcher-v1" nonce="NONCE_VALUE">
-(function dashboardLauncherButtons() {
-  const start = async () => {
-    if (
-      location.pathname !== "/dashboard" ||
-      document.getElementById("fsrp-os-launcher-buttons")
-    ) {
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/me", {
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: {
-          Accept: "application/json",
-        },
-      });
-
-      if (!response.ok) return;
-
-      const topbar = document.getElementById("topbar");
-
-      const parent =
-        topbar?.querySelector(".topbar-right") ||
-        document.getElementById("tools") ||
-        document.getElementById("dashboard");
-
-      if (!parent) return;
-
-      const group = document.createElement("div");
-
-      group.id = "fsrp-os-launcher-buttons";
-
-      group.style.cssText =
-        "display:flex;align-items:center;gap:8px;flex-wrap:wrap;" +
-        (topbar ? "" : "margin:12px 0 20px;");
-
-      const download = document.createElement("a");
-
-      download.href = "/staff-os/launcher";
-      download.download = "FSRP-Staff-OS.cmd";
-
-      download.title =
-        "Download Staff OS launcher. Open the downloaded file to launch this staff dashboard.";
-
-      download.setAttribute(
-        "aria-label",
-        "Download Staff OS launcher"
-      );
-
-      download.textContent = topbar
-        ? "↓ OS"
-        : "Download Staff OS";
-
-      download.className = "button btn";
-
-      download.style.cssText =
-        "padding:7px 10px;" +
-        "border:1px solid #86deca55;" +
-        "border-radius:7px;" +
-        "background:#173b35;" +
-        "color:#b7efdf;" +
-        "text-decoration:none;" +
-        "font:12px Segoe UI,system-ui;" +
-        "white-space:nowrap;";
-
-      const launch = document.createElement("button");
-
-      launch.type = "button";
-      launch.className = "button btn";
-
-      launch.textContent = topbar
-        ? "↗"
-        : "Launch in a window";
-
-      launch.title =
-        "Launch the staff dashboard in a separate window";
-
-      launch.setAttribute(
-        "aria-label",
-        "Launch staff dashboard in a separate window"
-      );
-
-      launch.style.cssText = download.style.cssText;
-
-      launch.onclick = () => {
-        const opened = window.open(
-          "/dashboard",
-          "fsrp-staff-os",
-          "popup=yes,width=1280,height=800,resizable=yes,scrollbars=yes"
-        );
-
-        if (!opened) {
-          alert(
-            "Allow pop-ups for this website, then select Launch in a window again."
-          );
-        }
-      };
-
-      group.append(download, launch);
-      parent.prepend(group);
-    } catch {
-      // Existing dashboard UI handles sign-in and connection errors.
-    }
-  };
-
-  if (document.readyState === "loading") {
-    document.addEventListener(
-      "DOMContentLoaded",
-      start,
-      { once: true }
-    );
-  } else {
-    void start();
-  }
-})();
-</script>
 </body>
 </html>
